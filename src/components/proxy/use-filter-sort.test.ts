@@ -1,60 +1,145 @@
 import { afterEach, expect, test, vi } from 'vitest'
 
+import type { TrafficProbe } from '@/services/bindings'
 import delayManager from '@/services/delay'
-import { compareByDelay } from '@/utils/delay'
+import trafficManager, { type TrafficUpdate } from '@/services/traffic'
 
-import { filterSort } from './use-filter-sort'
+import {
+  effectiveSortType,
+  filterSort,
+  nextSortType,
+  sortTypesForMode,
+} from './use-filter-sort'
 import type { ResolvedMemberOccurrence } from './use-render-list'
 
-const node = (memberIndex: number, delay: number, name = `${memberIndex}`) =>
+const node = (
+  memberIndex: number,
+  delay: number,
+  name = `${memberIndex}`,
+  type = 'hysteria2',
+) =>
   ({
     memberIndex,
     member: {
       kind: 'node',
       ref: { kind: 'node', name, recordId: `${memberIndex}` },
       node: {
+        type,
         history: [{ delay }],
         source: { kind: 'provider', providerName: `${memberIndex}` },
       },
     },
   }) as ResolvedMemberOccurrence
 
+const probe = (verdict: TrafficProbe['verdict'], mbps: number | null) => ({
+  probe: {
+    verdict,
+    bytes: 0,
+    elapsed_ms: 0,
+    mbps,
+    mb: 0,
+    seconds: 0,
+    detail: null,
+    direct_route: false,
+  },
+  updatedAt: 1000,
+})
+
+const names = (list: ResolvedMemberOccurrence[]) =>
+  list.map(({ member }) => member.ref.name)
+
 afterEach(() => vi.restoreAllMocks())
 
-test('matches the previous comparator for cached, fallback and sentinel delays', () => {
+test('ranks every node that answered above timeout and error nodes', () => {
   vi.spyOn(Date, 'now').mockReturnValue(1000)
-  const values = [30, 0, -2, -1, 1e6, 10000, 30, NaN, Infinity]
-  const list = values.map((delay, i) => node(i, delay))
-  list.push(node(10, 50, 'same'), node(11, 5, 'same'), list[0])
-  list.push({
-    memberIndex: 12,
-    member: {
-      kind: 'unresolved',
-      ref: { kind: 'unresolved', name: 'missing', reason: 'missing' },
-    },
+  const group = 'tiers'
+  const values: Array<[string, number, string?]> = [
+    ['error', 1e6],
+    ['timeout-2', 10000],
+    ['untested', -1],
+    ['timeout-1', 0],
+    ['answer', 30],
+    ['DIRECT', 1, 'direct'],
+  ]
+  const list = values.map(([name, delay, type], i) => {
+    delayManager.setDelay(name, group, delay)
+    return node(i, delay, name, type ?? 'hysteria2')
   })
-  for (const cached of [false, true]) {
-    const group = `sort-${cached}`
-    if (cached) {
-      values.forEach((delay, i) => delayManager.setDelay(`${i}`, group, delay))
-    }
-    for (const timeout of [10000, 20, 0, NaN]) {
-      const expected = list
-        .slice()
-        .sort((a, b) =>
-          compareByDelay(
-            delayManager.getDelayFix(a.member, group),
-            delayManager.getDelayFix(b.member, group),
-            timeout > 0 ? timeout : 10000,
-          ),
-        )
-      const before = list.slice()
-      const result = filterSort(list, group, '', 1, timeout)
-      expect(result).toEqual(expected)
-      result.forEach((item, i) => expect(item).toBe(expected[i]))
-      expect(list).toEqual(before)
-    }
-  }
+
+  expect(names(filterSort(list, group, '', 1))).toEqual([
+    'answer',
+    'untested',
+    'timeout-1',
+    'timeout-2',
+    'error',
+    'DIRECT',
+  ])
+})
+
+test('ranks alive nodes, then shaped ones, then queued nodes ahead of failures', () => {
+  vi.spyOn(Date, 'now').mockReturnValue(1000)
+  const group = 'traffic-tiers'
+  const values: Array<[string, number, TrafficUpdate | undefined, string?]> = [
+    ['error', 1e6, probe('alive', 30)],
+    ['blocked', 30, probe('blocked', null)],
+    ['timeout', 0, probe('alive', 20)],
+    ['fast', 120, probe('alive', 40)],
+    ['slow', 20, probe('alive', 5)],
+    ['shaped', 60, probe('shaped', 0.6)],
+    ['queued', 40, undefined],
+    ['pending', -1, undefined],
+    ['DIRECT', 1, probe('alive', 99), 'direct'],
+    ['REJECT', 2, probe('blocked', null), 'reject'],
+  ]
+  const results = new Map(values.map(([name, , traffic]) => [name, traffic]))
+  const list = values.map(([name, delay, , type], i) => {
+    delayManager.setDelay(name, group, delay)
+    return node(i, delay, name, type ?? 'hysteria2')
+  })
+  vi.spyOn(trafficManager, 'getTraffic').mockImplementation((name) =>
+    results.get(name),
+  )
+
+  const expected = [
+    'fast',
+    'slow',
+    'shaped',
+    'queued',
+    'blocked',
+    'pending',
+    'timeout',
+    'error',
+    'DIRECT',
+    'REJECT',
+  ]
+  expect(names(filterSort(list, group, '', 3))).toEqual(expected)
+  expect(names(filterSort(list, group, '', 4))).toEqual(expected)
+  // The ping sort ignores throughput, so the shaped node ranks on its delay alone.
+  expect(names(filterSort(list, group, '', 1))).toEqual([
+    'slow',
+    'blocked',
+    'queued',
+    'shaped',
+    'fast',
+    'pending',
+    'timeout',
+    'error',
+    'DIRECT',
+    'REJECT',
+  ])
+})
+
+test('falls back to the default sort when the mode hides the stored one', () => {
+  expect(sortTypesForMode('delay')).toEqual([0, 1, 2])
+  expect(sortTypesForMode('speed')).toEqual([0, 3, 2])
+  expect(sortTypesForMode('delay-speed')).toEqual([0, 1, 2, 3, 4])
+  expect(effectiveSortType('speed', 1)).toBe(0)
+  expect(effectiveSortType('delay', 3)).toBe(0)
+  expect(effectiveSortType('delay', 1)).toBe(1)
+  expect(nextSortType('delay', 1)).toBe(2)
+  expect(nextSortType('delay', 3)).toBe(1)
+  expect(nextSortType('speed', 0)).toBe(3)
+  expect(nextSortType('delay-speed', 4)).toBe(0)
 })
 
 test('reads each occurrence once and observes cache updates and expiry on the next call', () => {

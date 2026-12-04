@@ -180,7 +180,7 @@ const ProxyGroupHeader = (props: RenderProps) => {
         groupName={group.name}
         headState={headState!}
         onLocation={onLocation}
-        onCheckDelay={onCheckAll}
+        onCheck={onCheckAll}
         onHeadState={onHeadState}
       />
       {!toolsOnLeft && proxyCount}
@@ -271,7 +271,7 @@ export const ProxyRender = memo(function ProxyRender(props: RenderProps) {
         groupName={group.name}
         headState={headState!}
         onLocation={onLocation}
-        onCheckDelay={onCheckAll}
+        onCheck={onCheckAll}
         onHeadState={onHeadState}
       />
     )

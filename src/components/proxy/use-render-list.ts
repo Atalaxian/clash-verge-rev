@@ -1,10 +1,11 @@
 import { useMemo, useRef } from 'react'
 
+import { useCheckMode } from '@/hooks/use-check-mode'
 import { useRuntimeConfig } from '@/hooks/use-clash'
 import { useGroupsDelays } from '@/hooks/use-group-delays'
 import { useVerge } from '@/hooks/use-verge'
 import { useAppRefreshers, useProxiesData } from '@/providers/app-data-context'
-import { type DelaySnapshot } from '@/services/delay'
+import type { DelaySnapshot } from '@/services/delay'
 import {
   findCurrentGroupMember,
   resolveMember,
@@ -15,7 +16,12 @@ import {
   type ResolvedProxyMember,
 } from '@/types/proxy-view'
 
-import { filterSort, isDelayFilter } from './use-filter-sort'
+import {
+  effectiveSortType,
+  filterSort,
+  isDelayFilter,
+  type ProxySortType,
+} from './use-filter-sort'
 import {
   DEFAULT_STATE,
   useHeadStateNew,
@@ -60,6 +66,9 @@ export const hasRenderableItems = (
 type GroupCache = {
   group: ProxyGroupView
   headState: HeadState
+  /// The sort actually applied: headState can name a sort the current check mode hides,
+  /// and the cached rows must not survive that switch.
+  sort: ProxySortType
   col: number
   latencyTimeout: number | undefined
   /// This group's own delays. Compared by identity so that a test settling in one group
@@ -129,6 +138,8 @@ export const useRenderList = (
   const { verge } = useVerge()
   const { width } = useWindowWidth()
   const [headStates, setHeadState] = useHeadStateNew()
+  // The check mode decides which sorts exist, so it decides what gets sorted.
+  const [checkMode] = useCheckMode()
   const latencyTimeout = verge?.default_latency_timeout
   const { data: runtimeConfig } = useRuntimeConfig(!!isChainMode)
   const runtimeProxies = (
@@ -210,13 +221,20 @@ export const useRenderList = (
         const state = headStates[group.name] || DEFAULT_STATE
         return (
           (state.open || group === proxyView.global) &&
-          (state.sortType === 1 ||
+          (effectiveSortType(checkMode, state.sortType) === 1 ||
             isDelayFilter(state.filterText) ||
             repeatedNameGroups.has(group.name))
         )
       })
       .map(({ name }) => name)
-  }, [headStates, isChainMode, proxyView, renderGroups, repeatedNameGroups])
+  }, [
+    checkMode,
+    headStates,
+    isChainMode,
+    proxyView,
+    renderGroups,
+    repeatedNameGroups,
+  ])
   const groupDelays = useGroupsDelays(renderedGroupNames)
 
   const groupCacheRef = useRef<Map<string, GroupCache> | null>(null)
@@ -270,11 +288,13 @@ export const useRenderList = (
     const groupItems = renderGroups.map((group) => {
       const isFlat = group === proxyView.global
       const headState = headStates[group.name] || DEFAULT_STATE
+      const sort = effectiveSortType(checkMode, headState.sortType)
       const cached = cache.get(group.name)
       if (
         cached &&
         cached.group === group &&
         cached.headState === headState &&
+        cached.sort === sort &&
         cached.col === col &&
         cached.latencyTimeout === latencyTimeout &&
         cached.delays === groupDelays.get(group.name)
@@ -297,7 +317,7 @@ export const useRenderList = (
           resolved,
           group.name,
           headState.filterText,
-          headState.sortType,
+          sort,
           latencyTimeout!,
           {
             matchCase: headState.filterMatchCase,
@@ -310,6 +330,7 @@ export const useRenderList = (
           !refreshRepeated &&
           cached?.group === group &&
           cached.headState === headState &&
+          cached.sort === sort &&
           cached.col === col &&
           cached.projected?.length === projected.length &&
           projected.every(
@@ -370,6 +391,7 @@ export const useRenderList = (
       cache.set(group.name, {
         group,
         headState,
+        sort,
         col,
         latencyTimeout: latencyTimeout!,
         delays: groupDelays.get(group.name),
@@ -404,6 +426,7 @@ export const useRenderList = (
     return filtered
   }, [
     chainOccurrences,
+    checkMode,
     col,
     groupDelays,
     headStates,
