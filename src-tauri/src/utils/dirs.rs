@@ -24,8 +24,28 @@ pub static PROFILE_YAML: &str = "profiles.yaml";
 /// Marks that the one-shot raise of too-short auto-update intervals has already run.
 pub static UPDATE_INTERVAL_MIGRATED: &str = ".update-interval-migrated";
 
+/// Set once at startup: a `.config/PORTABLE` file next to the executable keeps all state in that folder.
+pub static PORTABLE_FLAG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+pub fn init_portable_flag() -> Result<()> {
+    let portable = std::env::current_exe()?
+        .parent()
+        .map(|dir| dir.join(".config").join("PORTABLE").exists())
+        .unwrap_or(false);
+    let _ = PORTABLE_FLAG.set(portable);
+    Ok(())
+}
+
 /// Uses the same platform data resolver as Tauri, including before its handle exists.
 pub fn app_home_dir() -> Result<PathBuf> {
+    if *PORTABLE_FLAG.get().unwrap_or(&false) {
+        let exe = dunce::canonicalize(std::env::current_exe()?)?;
+        let dir = exe
+            .parent()
+            .ok_or_else(|| anyhow::anyhow!("Failed to get the portable app directory"))?;
+        return Ok(dir.join(".config").join(APP_ID));
+    }
+
     ::dirs::data_dir()
         .map(|root| root.join(APP_ID))
         .ok_or_else(|| anyhow::anyhow!("Failed to get the app home directory"))
