@@ -31,16 +31,30 @@
     "tooltips": {
       "locate": "当前节点",
       "delayCheck": "延迟测试",
+      "fieldDelay": "Delay",
+      "fieldSpeed": "Speed",
+      "checkStart": "Start the check",
+      "checkStop": "Stop the running check",
+      "checkModeDelay": "Delay mode: only the ping runs",
+      "checkModeSpeed": "Speed mode: only the traffic probe runs",
+      "checkModeDelaySpeed": "Delay/Speed mode: the ping runs, then the probe",
       "sortDefault": "默认排序",
       "sortDelay": "按延迟排序",
       "sortName": "按名称排序",
+      "sortSpeed": "Sort by speed",
+      "sortCombo": "Sort by delay and speed",
       "delayCheckUrl": "延迟测试链接",
+      "trafficCheckUrl": "Speed check URL",
+      "trafficDirect": "The reference also answers without this client (another tunnel or system proxy, or it is not blocked here), so this rate is not the node's own",
+      "trafficFormula": "{{mb}} MB in {{sec}} s = {{mbps}} Mb/s",
+      "trafficSample": "The probe stops at 4 MB or after 10 s",
       "showBasic": "隐藏节点细节",
       "showDetail": "展示节点细节",
       "filter": "过滤节点"
     },
     "placeholders": {
-      "delayCheckUrl": "延迟测试链接"
+      "delayCheckUrl": "延迟测试链接",
+      "trafficCheckUrl": "Speed check URL"
     },
     "empty": {
       "noAvailableGroups": "暂无可用代理组",
@@ -84,6 +98,10 @@
     },
     "messages": {
       "directMode": "直连模式"
+    },
+    "check": {
+      "delayProgress": "{{group}}: delay check {{done}}/{{total}}, {{left}} left — {{alive}} alive, {{timeout}} timeout, {{error}} error",
+      "trafficProgress": "{{group}}: speed check {{done}}/{{total}}, {{left}} left — {{alive}} alive, {{shaped}} shaped, {{blocked}} blocked"
     },
     "title": {
       "default": "代理组",

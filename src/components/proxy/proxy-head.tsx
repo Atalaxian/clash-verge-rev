@@ -1,28 +1,40 @@
 import {
   AccessTimeRounded,
+  BalanceRounded,
+  CompareArrowsRounded,
   MyLocationRounded,
-  NetworkCheckRounded,
+  PlayArrowRounded,
   SearchOffRounded,
   SearchRounded,
+  SortByAlphaRounded,
+  SortRounded,
+  SpeedRounded,
+  StopRounded,
+  TimerRounded,
+  TrendingUpRounded,
+  TvOffRounded,
+  TvRounded,
   VisibilityRounded,
   VisibilityOffRounded,
   WifiTetheringRounded,
   WifiTetheringOffRounded,
-  SortByAlphaRounded,
-  SortRounded,
 } from '@mui/icons-material'
 import { Box, IconButton, TextField, type SxProps } from '@mui/material'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { BaseSearchBox } from '@/components/base'
+import { useCheckMode } from '@/hooks/use-check-mode'
+import { useCheckProgress } from '@/hooks/use-check-progress'
 import { useVerge } from '@/hooks/use-verge'
+import checkProgress from '@/services/check-progress'
 import delayManager from '@/services/delay'
 import { showNotice } from '@/services/notice-service'
 import { debugLog } from '@/utils/debug'
 import { isValidUrl } from '@/utils/network'
 
-import type { ProxySortType } from './use-filter-sort'
+import { ProxyTrafficUrlField } from './proxy-traffic-url'
+import { effectiveSortType, nextSortType } from './use-filter-sort'
 import type { HeadState } from './use-head-state'
 
 interface Props {
@@ -31,7 +43,7 @@ interface Props {
   groupName: string
   headState: HeadState
   onLocation: (groupName: string) => void
-  onCheckDelay: (groupName: string) => void
+  onCheck: (groupName: string) => void
   onHeadState: (groupName: string, val: Partial<HeadState>) => void
 }
 
@@ -44,7 +56,7 @@ export const ProxyHead = ({
   headState,
   onHeadState,
   onLocation,
-  onCheckDelay,
+  onCheck,
 }: Props) => {
   const {
     showType,
@@ -58,6 +70,14 @@ export const ProxyHead = ({
   } = headState
 
   const { t } = useTranslation()
+  // A run reads the mode once, so it must not change while probes are in flight.
+  const progress = useCheckProgress()
+  const checking = progress !== null
+  const [checkMode, nextCheckMode] = useCheckMode()
+  const withDelay = checkMode !== 'speed'
+  const withSpeed = checkMode !== 'delay'
+  const sort = effectiveSortType(checkMode, sortType)
+  const [trafficUrlEditing, setTrafficUrlEditing] = useState(false)
   const [autoFocus, setAutoFocus] = useState(false)
 
   useEffect(() => {
@@ -86,25 +106,51 @@ export const ProxyHead = ({
         <MyLocationRounded />
       </IconButton>
 
+      {/* The run takes the mode with it, so the control is locked while probes fly. */}
       <IconButton
         size="small"
+        disabled={checking}
         color="inherit"
-        title={t('proxies.page.tooltips.delayCheck')}
+        title={
+          checkMode === 'delay'
+            ? t('proxies.page.tooltips.checkModeDelay')
+            : checkMode === 'speed'
+              ? t('proxies.page.tooltips.checkModeSpeed')
+              : t('proxies.page.tooltips.checkModeDelaySpeed')
+        }
+        onClick={() => nextCheckMode()}
+      >
+        {checkMode === 'delay' && <TimerRounded />}
+        {checkMode === 'speed' && <SpeedRounded />}
+        {checkMode === 'delay-speed' && <CompareArrowsRounded />}
+      </IconButton>
+
+      <IconButton
+        size="small"
+        color={checking ? 'error' : 'inherit'}
+        title={
+          checking
+            ? t('proxies.page.tooltips.checkStop')
+            : t('proxies.page.tooltips.checkStart')
+        }
         onClick={() => {
-          debugLog(`[ProxyHead] 点击延迟测试按钮，组: ${groupName}`)
-          // Remind the user that it is custom test url
-          if (testUrl?.trim() && textState !== 'filter') {
-            debugLog(`[ProxyHead] 使用自定义测试URL: ${testUrl}`)
-            onHeadState(groupName, { textState: 'url' })
+          debugLog(`[ProxyHead] 点击检查按钮，组: ${groupName}`)
+          // Only one batch runs app-wide, so while one is running this button stops it.
+          if (checking) {
+            checkProgress.cancel()
+            return
           }
-          if (testUrl?.trim() && !isValidUrl(testUrl)) {
+          if (withDelay && testUrl?.trim() && !isValidUrl(testUrl)) {
+            debugLog(`[ProxyHead] 自定义测试URL不合法: ${testUrl}`)
             showNotice.warning('proxies.feedback.warnings.invalidTestUrl')
             return
           }
-          onCheckDelay(groupName)
+          // Verdicts live on the node rows, so a run started on a closed head shows them.
+          if (!headState.open) onHeadState(groupName, { open: true })
+          onCheck(groupName)
         }}
       >
-        <NetworkCheckRounded />
+        {checking ? <StopRounded /> : <PlayArrowRounded />}
       </IconButton>
 
       <IconButton
@@ -115,35 +161,71 @@ export const ProxyHead = ({
             t('proxies.page.tooltips.sortDefault'),
             t('proxies.page.tooltips.sortDelay'),
             t('proxies.page.tooltips.sortName'),
-          ][sortType]
+            t('proxies.page.tooltips.sortSpeed'),
+            t('proxies.page.tooltips.sortCombo'),
+          ][sort]
         }
         onClick={() =>
           onHeadState(groupName, {
-            sortType: ((sortType + 1) % 3) as ProxySortType,
+            sortType: nextSortType(checkMode, sortType),
           })
         }
       >
-        {sortType !== 1 && sortType !== 2 && <SortRounded />}
-        {sortType === 1 && <AccessTimeRounded />}
-        {sortType === 2 && <SortByAlphaRounded />}
+        {sort !== 1 && sort !== 2 && sort !== 3 && sort !== 4 && (
+          <SortRounded />
+        )}
+        {sort === 1 && <AccessTimeRounded />}
+        {sort === 2 && <SortByAlphaRounded />}
+        {sort === 3 && <TrendingUpRounded />}
+        {sort === 4 && <BalanceRounded />}
       </IconButton>
 
-      <IconButton
-        size="small"
-        color="inherit"
-        title={t('proxies.page.tooltips.delayCheckUrl')}
-        onClick={() =>
-          onHeadState(groupName, {
-            textState: textState === 'url' ? null : 'url',
-          })
-        }
-      >
-        {textState === 'url' ? (
-          <WifiTetheringOffRounded />
-        ) : (
-          <WifiTetheringRounded />
-        )}
-      </IconButton>
+      {/* A batch reads the address once, so neither the button nor the field moves mid-run. */}
+      {withDelay && (
+        <IconButton
+          size="small"
+          disabled={checking}
+          color="inherit"
+          title={t('proxies.page.tooltips.delayCheckUrl')}
+          onClick={() => {
+            if (textState === 'url') {
+              onHeadState(groupName, { textState: null })
+            } else {
+              // One text field at a time, so the speed reference field steps aside.
+              setTrafficUrlEditing(false)
+              // Opening shows the address the check actually uses, not an empty box.
+              onHeadState(groupName, {
+                textState: 'url',
+                testUrl: testUrl?.trim() || url || defaultLatencyUrl,
+              })
+            }
+          }}
+        >
+          {textState === 'url' ? (
+            <WifiTetheringOffRounded />
+          ) : (
+            <WifiTetheringRounded />
+          )}
+        </IconButton>
+      )}
+
+      {/* A run reads one reference for all its probes, so it stays closed while one runs. */}
+      {withSpeed && (
+        <IconButton
+          size="small"
+          disabled={checking}
+          color="inherit"
+          title={t('proxies.page.tooltips.trafficCheckUrl')}
+          onClick={() => {
+            if (!trafficUrlEditing && textState !== null) {
+              onHeadState(groupName, { textState: null })
+            }
+            setTrafficUrlEditing(!trafficUrlEditing)
+          }}
+        >
+          {trafficUrlEditing ? <TvOffRounded /> : <TvRounded />}
+        </IconButton>
+      )}
 
       <IconButton
         size="small"
@@ -162,11 +244,12 @@ export const ProxyHead = ({
         size="small"
         color="inherit"
         title={t('proxies.page.tooltips.filter')}
-        onClick={() =>
+        onClick={() => {
+          if (textState !== 'filter') setTrafficUrlEditing(false)
           onHeadState(groupName, {
             textState: textState === 'filter' ? null : 'filter',
           })
-        }
+        }}
       >
         {textState === 'filter' ? <SearchOffRounded /> : <SearchRounded />}
       </IconButton>
@@ -193,7 +276,7 @@ export const ProxyHead = ({
         </Box>
       )}
 
-      {textState === 'url' && (
+      {withDelay && textState === 'url' && !checking && (
         <TextField
           autoComplete="new-password"
           autoFocus={autoFocus}
@@ -207,6 +290,9 @@ export const ProxyHead = ({
           sx={{ ml: 0.5, flex: '1 1 auto', input: { py: 0.65, px: 1 } }}
         />
       )}
+
+      {/* A run reads one reference for all its probes, so it stays closed while one runs. */}
+      {withSpeed && trafficUrlEditing && !checking && <ProxyTrafficUrlField />}
     </Box>
   )
 }

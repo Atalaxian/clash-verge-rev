@@ -44,7 +44,6 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 
 import { EnhancedCard } from '@/components/home/enhanced-card'
-import type { ProxySortType } from '@/components/proxy/use-filter-sort'
 import { useGroupDelays } from '@/hooks/use-group-delays'
 import { useProfiles } from '@/hooks/use-profiles'
 import { useProxySelection } from '@/hooks/use-proxy-selection'
@@ -56,6 +55,7 @@ import {
   useProxiesData,
   useRulesData,
 } from '@/providers/app-data-context'
+import checkProgress from '@/services/check-progress'
 import delayManager from '@/services/delay'
 import {
   findCurrentGroupMember,
@@ -70,6 +70,7 @@ import {
 } from '@/types/proxy-view'
 import { debugLog } from '@/utils/debug'
 import { compareByDelay, DEFAULT_DELAY_TIMEOUT } from '@/utils/delay'
+import { isPresetProxyName } from '@/utils/proxy-presets'
 
 const STORAGE_KEY_GROUP = 'clash-verge-selected-proxy-group'
 const STORAGE_KEY_SORT_TYPE = 'clash-verge-proxy-sort-type'
@@ -460,11 +461,14 @@ const PersistentSelect = ({
   )
 }
 
+/// The card cycles delay and name orders only; the throughput order lives on the Proxies page.
+type CardSortType = 0 | 1 | 2
+
 interface PersistentProxySelectProps
   extends Omit<PersistentSelectProps, 'displayValue' | 'renderOptions'> {
   view: ProxyViewV1
   level: ChainLevel
-  sortType: ProxySortType
+  sortType: CardSortType
   latencyTimeout?: number
   onChange: (groupName: string, proxyName: string, fixed?: string) => void
 }
@@ -714,9 +718,9 @@ export const CurrentProxyCard = () => {
   const isGlobalMode = mode === 'global'
   const isDirectMode = mode === 'direct'
 
-  const [sortType, setSortType] = useState<ProxySortType>(() => {
+  const [sortType, setSortType] = useState<CardSortType>(() => {
     const savedSortType = localStorage.getItem(STORAGE_KEY_SORT_TYPE)
-    return savedSortType ? (Number(savedSortType) as ProxySortType) : 0
+    return savedSortType ? (Number(savedSortType) as CardSortType) : 0
   })
 
   const [pickedGroupName, setPickedGroupName] = useState('')
@@ -868,6 +872,9 @@ export const CurrentProxyCard = () => {
   const checkCurrentProxyDelay = useEffectEvent(async () => {
     if (autoCheckInProgressRef.current) return
     if (isDirectMode) return
+    // While a group run is in flight it owns the measurements; an auto check would
+    // overwrite one of its answers and count that node twice.
+    if (checkProgress.isRunning()) return
 
     const groupName = leafGroupName
     const proxyName = selectedProxyName
@@ -931,7 +938,7 @@ export const CurrentProxyCard = () => {
   ])
 
   const handleSortTypeChange = useCallback(() => {
-    const newSortType = ((sortType + 1) % 3) as ProxySortType
+    const newSortType = ((sortType + 1) % 3) as CardSortType
     setSortType(newSortType)
     localStorage.setItem(STORAGE_KEY_SORT_TYPE, newSortType.toString())
   }, [sortType])
@@ -952,7 +959,7 @@ export const CurrentProxyCard = () => {
     const interactable = delayLevel.group.members
       .map((member) => resolveMember(proxyView, member))
       .filter(isInteractableMember)
-      .filter(({ ref }) => ref.name !== 'DIRECT' && ref.name !== 'REJECT')
+      .filter(({ ref }) => !isPresetProxyName(ref.name))
 
     if (interactable.length > 0) {
       const url = delayManager.getUrl(groupName)

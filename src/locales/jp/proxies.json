@@ -31,16 +31,30 @@
     "tooltips": {
       "locate": "現在のノード",
       "delayCheck": "遅延テスト",
+      "fieldDelay": "Delay",
+      "fieldSpeed": "Speed",
+      "checkStart": "Start the check",
+      "checkStop": "Stop the running check",
+      "checkModeDelay": "Delay mode: only the ping runs",
+      "checkModeSpeed": "Speed mode: only the traffic probe runs",
+      "checkModeDelaySpeed": "Delay/Speed mode: the ping runs, then the probe",
       "sortDefault": "デフォルトでソート",
       "sortDelay": "遅延でソート",
       "sortName": "名前でソート",
+      "sortSpeed": "Sort by speed",
+      "sortCombo": "Sort by delay and speed",
       "delayCheckUrl": "遅延テストURL",
+      "trafficCheckUrl": "Speed check URL",
+      "trafficDirect": "The reference also answers without this client (another tunnel or system proxy, or it is not blocked here), so this rate is not the node's own",
+      "trafficFormula": "{{mb}} MB in {{sec}} s = {{mbps}} Mb/s",
+      "trafficSample": "The probe stops at 4 MB or after 10 s",
       "showBasic": "ノードの詳細を隠す",
       "showDetail": "ノードの詳細を表示する",
       "filter": "ノードをフィルタリング"
     },
     "placeholders": {
-      "delayCheckUrl": "遅延テストURL"
+      "delayCheckUrl": "遅延テストURL",
+      "trafficCheckUrl": "Speed check URL"
     },
     "empty": {
       "noAvailableGroups": "利用可能なプロキシグループがありません",
@@ -84,6 +98,10 @@
     },
     "messages": {
       "directMode": "直接接続モード"
+    },
+    "check": {
+      "delayProgress": "{{group}}: delay check {{done}}/{{total}}, {{left}} left — {{alive}} alive, {{timeout}} timeout, {{error}} error",
+      "trafficProgress": "{{group}}: speed check {{done}}/{{total}}, {{left}} left — {{alive}} alive, {{shaped}} shaped, {{blocked}} blocked"
     },
     "title": {
       "default": "プロキシグループ",

@@ -31,16 +31,30 @@
     "tooltips": {
       "locate": "konum",
       "delayCheck": "Gecikme kontrolü",
+      "fieldDelay": "Delay",
+      "fieldSpeed": "Speed",
+      "checkStart": "Start the check",
+      "checkStop": "Stop the running check",
+      "checkModeDelay": "Delay mode: only the ping runs",
+      "checkModeSpeed": "Speed mode: only the traffic probe runs",
+      "checkModeDelaySpeed": "Delay/Speed mode: the ping runs, then the probe",
       "sortDefault": "Varsayılana göre sırala",
       "sortDelay": "Gecikmeye göre sırala",
       "sortName": "İsme göre sırala",
+      "sortSpeed": "Sort by speed",
+      "sortCombo": "Sort by delay and speed",
       "delayCheckUrl": "Gecikme kontrol URL'si",
+      "trafficCheckUrl": "Speed check URL",
+      "trafficDirect": "The reference also answers without this client (another tunnel or system proxy, or it is not blocked here), so this rate is not the node's own",
+      "trafficFormula": "{{mb}} MB in {{sec}} s = {{mbps}} Mb/s",
+      "trafficSample": "The probe stops at 4 MB or after 10 s",
       "showBasic": "Temel Vekil",
       "showDetail": "Vekil detayı",
       "filter": "Filtre"
     },
     "placeholders": {
-      "delayCheckUrl": "Gecikme kontrol URL'si"
+      "delayCheckUrl": "Gecikme kontrol URL'si",
+      "trafficCheckUrl": "Speed check URL"
     },
     "empty": {
       "noAvailableGroups": "Kullanılabilir proxy grubu yok",
@@ -84,6 +98,10 @@
     },
     "messages": {
       "directMode": "Doğrudan Mod"
+    },
+    "check": {
+      "delayProgress": "{{group}}: delay check {{done}}/{{total}}, {{left}} left — {{alive}} alive, {{timeout}} timeout, {{error}} error",
+      "trafficProgress": "{{group}}: speed check {{done}}/{{total}}, {{left}} left — {{alive}} alive, {{shaped}} shaped, {{blocked}} blocked"
     },
     "title": {
       "default": "Vekil Grupları",

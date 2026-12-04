@@ -2,9 +2,13 @@ import { CheckCircleOutlineRounded } from '@mui/icons-material'
 import { alpha, Box, ListItemButton, styled, Typography } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 
-import { BaseLoading } from '@/components/base'
+import { CheckField } from '@/components/proxy/proxy-check-field'
+import { useCheckMode } from '@/hooks/use-check-mode'
+import { useIsCheckRunning } from '@/hooks/use-check-progress'
 import { useProxyDelayState } from '@/hooks/use-proxy-delay-state'
+import { useProxyTrafficState } from '@/hooks/use-proxy-traffic-state'
 import delayManager from '@/services/delay'
+import trafficManager, { trafficTooltip } from '@/services/traffic'
 import {
   memberDetails,
   type ProxyGroupView,
@@ -29,10 +33,19 @@ export const ProxyItemMini = (props: Props) => {
   const now = member.kind === 'group' ? member.group.now : undefined
 
   const { t } = useTranslation()
+  const [checkMode] = useCheckMode()
+  const withDelay = checkMode !== 'speed'
+  const withSpeed = checkMode !== 'delay'
+  const runActive = useIsCheckRunning()
 
   // -1/<=0 为不显示，-2 为 loading
-  const { delayValue, isPreset, timeout, onDelay } = useProxyDelayState(
+  const { delayValue, isPreset, timeout, checkDelay } = useProxyDelayState(
     member,
+    group.name,
+  )
+  const { trafficState, checkTraffic } = useProxyTrafficState(
+    member,
+    withSpeed,
     group.name,
   )
 
@@ -44,7 +57,7 @@ export const ProxyItemMini = (props: Props) => {
       onClick={unresolved ? undefined : () => onClick?.(member)}
       sx={[
         {
-          height: 56,
+          minHeight: 56,
           borderRadius: 1.5,
           pl: 1.5,
           pr: 1,
@@ -53,13 +66,9 @@ export const ProxyItemMini = (props: Props) => {
         },
         ({ palette: { mode, primary } }) => {
           const bgcolor = mode === 'light' ? '#ffffff' : '#24252f'
-          const showDelay = delayValue > 0
           const selectColor = mode === 'light' ? primary.main : primary.light
 
           return {
-            '&:hover .the-check': { display: !showDelay ? 'block' : 'none' },
-            '&:hover .the-delay': { display: showDelay ? 'block' : 'none' },
-            '&:hover .the-icon': { display: 'none' },
             '& .the-pin, & .the-unpin': {
               position: 'absolute',
               fontSize: '12px',
@@ -155,46 +164,64 @@ export const ProxyItemMini = (props: Props) => {
         )}
       </Box>
       <Box
-        sx={{ ml: 0.5, color: 'primary.main', display: isPreset ? 'none' : '' }}
+        sx={{
+          ml: 0.5,
+          display: isPreset ? 'none' : 'flex',
+          flexDirection: 'column',
+          alignItems: 'flex-end',
+          gap: 0.25,
+          color: 'primary.main',
+        }}
       >
-        {!unresolved && delayValue === -2 && (
-          <Widget>
-            <BaseLoading />
-          </Widget>
+        {/* Delay and speed stack in the card's right column, in mode order, so the pair
+            reads top-to-bottom before the selection mark. */}
+        {!unresolved && withDelay && (
+          <CheckField
+            value={
+              delayValue >= 0
+                ? delayManager.formatDelay(delayValue, timeout)
+                : ''
+            }
+            checking={delayValue === -2}
+            runActive={runActive}
+            checkLabel={t('proxies.page.tooltips.fieldDelay')}
+            color={
+              delayValue >= 0
+                ? delayManager.formatDelayColor(delayValue, timeout)
+                : undefined
+            }
+            onCheck={checkDelay}
+          />
         )}
-        {!unresolved && delayValue !== -2 && (
-          <Widget
-            className="the-check"
-            onClick={(e) => {
-              e.preventDefault()
-              e.stopPropagation()
-              void onDelay()
-            }}
-            sx={({ palette }) => ({
-              display: 'none', // hover 时显示
-              ':hover': { bgcolor: alpha(palette.primary.main, 0.15) },
-            })}
-          >
-            {t('shared.actions.check')}
-          </Widget>
-        )}
-
-        {!unresolved && delayValue >= 0 && (
-          // 显示延迟
-          <Widget
-            className="the-delay"
-            onClick={(e) => {
-              e.preventDefault()
-              e.stopPropagation()
-              void onDelay()
-            }}
-            sx={({ palette }) => ({
-              color: delayManager.formatDelayColor(delayValue, timeout),
-              ':hover': { bgcolor: alpha(palette.primary.main, 0.15) },
-            })}
-          >
-            {delayManager.formatDelay(delayValue, timeout)}
-          </Widget>
+        {!unresolved && withSpeed && (
+          // Throughput verdict: whether traffic really reaches through this node.
+          <CheckField
+            value={
+              trafficState.probe
+                ? trafficManager.formatTraffic(trafficState.probe)
+                : ''
+            }
+            checking={trafficState.updatedAt > 0 && !trafficState.probe}
+            runActive={runActive}
+            checkLabel={t('proxies.page.tooltips.fieldSpeed')}
+            color={
+              trafficState.probe
+                ? trafficManager.formatTrafficColor(trafficState.probe)
+                : undefined
+            }
+            title={
+              trafficState.probe
+                ? trafficTooltip(
+                    trafficState,
+                    (values) =>
+                      t('proxies.page.tooltips.trafficFormula', values),
+                    t('proxies.page.tooltips.trafficSample'),
+                    t('proxies.page.tooltips.trafficDirect'),
+                  )
+                : undefined
+            }
+            onCheck={checkTraffic}
+          />
         )}
         {!unresolved &&
           type !== 'Direct' &&
@@ -203,7 +230,6 @@ export const ProxyItemMini = (props: Props) => {
           selected && (
             // 展示已选择的 icon
             <CheckCircleOutlineRounded
-              className="the-icon"
               sx={{ fontSize: 16, mr: 0.5, display: 'block' }}
             />
           )}
@@ -224,13 +250,6 @@ export const ProxyItemMini = (props: Props) => {
     </ListItemButton>
   )
 }
-
-const Widget = styled(Box)(({ theme: { typography } }) => ({
-  padding: '2px 4px',
-  fontSize: 14,
-  fontFamily: typography.fontFamily,
-  borderRadius: '4px',
-}))
 
 const TypeBox = styled(Box, {
   shouldForwardProp: (prop) => prop !== 'component',

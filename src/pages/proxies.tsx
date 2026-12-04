@@ -10,6 +10,7 @@ import {
   parseChainConfigItems,
   type ProxyChainItem,
 } from '@/components/proxy/proxy-chain-model'
+import { ProxyCheckStatus } from '@/components/proxy/proxy-check-status'
 import { ProxyGroups } from '@/components/proxy/proxy-groups'
 import {
   useAppRefreshers,
@@ -206,6 +207,7 @@ const ProxyPage = () => {
         chainConfigItems={chainConfigItems}
         onExitChainMode={onExitChainMode}
       />
+      <ProxyCheckStatus />
       <BaseDialog
         open={chainConfirmOpen}
         title={t('proxies.page.actions.toggleChain')}

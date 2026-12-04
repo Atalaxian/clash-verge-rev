@@ -578,6 +578,10 @@ export interface TranslationResources {
           minimumNodesHint: string
           warning: string
         }
+        check: {
+          delayProgress: string
+          trafficProgress: string
+        }
         empty: {
           actions: {
             openLogs: string
@@ -618,6 +622,7 @@ export interface TranslationResources {
         }
         placeholders: {
           delayCheckUrl: string
+          trafficCheckUrl: string
         }
         provider: {
           actions: {
@@ -635,15 +640,28 @@ export interface TranslationResources {
           default: string
         }
         tooltips: {
+          checkModeDelay: string
+          checkModeDelaySpeed: string
+          checkModeSpeed: string
+          checkStart: string
+          checkStop: string
           delayCheck: string
           delayCheckUrl: string
+          fieldDelay: string
+          fieldSpeed: string
           filter: string
           locate: string
           showBasic: string
           showDetail: string
+          sortCombo: string
           sortDefault: string
           sortDelay: string
           sortName: string
+          sortSpeed: string
+          trafficCheckUrl: string
+          trafficDirect: string
+          trafficFormula: string
+          trafficSample: string
         }
       }
     }

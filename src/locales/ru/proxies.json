@@ -31,16 +31,30 @@
     "tooltips": {
       "locate": "Местоположение",
       "delayCheck": "Проверка задержки",
+      "fieldDelay": "Задержка",
+      "fieldSpeed": "Скорость",
+      "checkStart": "Запустить проверку",
+      "checkStop": "Остановить идущую проверку",
+      "checkModeDelay": "Режим задержки: только пинг",
+      "checkModeSpeed": "Режим скорости: только замер трафика",
+      "checkModeDelaySpeed": "Режим задержки и скорости: сначала пинг, затем замер",
       "sortDefault": "Сортировать по умолчанию",
       "sortDelay": "Сортировать по задержке",
       "sortName": "Сортировать по названию",
+      "sortSpeed": "Сортировать по скорости",
+      "sortCombo": "Сортировать по задержке и скорости",
       "delayCheckUrl": "URL для проверки задержки",
+      "trafficCheckUrl": "URL для проверки скорости",
+      "trafficDirect": "Ресурс отвечает и без этого клиента (другой туннель или системный прокси, либо он здесь не блокируется), поэтому скорость относится не только к узлу",
+      "trafficFormula": "{{mb}} МБ за {{sec}} с = {{mbps}} Мбит/с",
+      "trafficSample": "Замер останавливается на 4 МБ или через 10 с",
       "showBasic": "Показывать меньше информации о прокси",
       "showDetail": "Показывать больше информации о прокси",
       "filter": "Фильтр"
     },
     "placeholders": {
-      "delayCheckUrl": "URL для проверки задержки"
+      "delayCheckUrl": "URL для проверки задержки",
+      "trafficCheckUrl": "URL для проверки скорости"
     },
     "empty": {
       "noAvailableGroups": "Нет доступных групп прокси",
@@ -84,6 +98,10 @@
     },
     "messages": {
       "directMode": "Прямой режим"
+    },
+    "check": {
+      "delayProgress": "{{group}}: проверка задержки {{done}}/{{total}}, осталось {{left}} — живых {{alive}}, Timeout {{timeout}}, Error {{error}}",
+      "trafficProgress": "{{group}}: проверка скорости {{done}}/{{total}}, осталось {{left}} — живых {{alive}}, шейпинг {{shaped}}, заблокировано {{blocked}}"
     },
     "title": {
       "default": "Группы прокси",

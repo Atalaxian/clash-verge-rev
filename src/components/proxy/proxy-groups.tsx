@@ -23,7 +23,10 @@ import { useProfiles } from '@/hooks/use-profiles'
 import { useProxySelection } from '@/hooks/use-proxy-selection'
 import { useVerge } from '@/hooks/use-verge'
 import { useProxiesData, useSystemData } from '@/providers/app-data-context'
+import checkModeSetting from '@/services/check-mode'
+import checkProgress from '@/services/check-progress'
 import delayManager from '@/services/delay'
+import trafficManager from '@/services/traffic'
 import {
   isInteractableMember,
   resolveMember,
@@ -31,6 +34,8 @@ import {
   type ResolvedProxyMember,
 } from '@/types/proxy-view'
 import { debugLog } from '@/utils/debug'
+import { classifyDelay } from '@/utils/delay'
+import { isPresetProxyName } from '@/utils/proxy-presets'
 
 import type { ProxyChainItem } from './proxy-chain-model'
 import { ProxyEmptyState } from './proxy-empty-state'
@@ -133,7 +138,7 @@ function useProxyRenderState(
 
   const handleCheckAll = useStableCallback(
     useLockFn(async (groupName: string) => {
-      debugLog(`[ProxyGroups] 开始测试所有延迟，组: ${groupName}`)
+      debugLog(`[ProxyGroups] 开始检查，组: ${groupName}`)
 
       const group =
         proxyView?.groups.find(({ name }) => name === groupName) ??
@@ -148,18 +153,92 @@ function useProxyRenderState(
       const interactable = occurrences
         .map(({ member }) => member)
         .filter(isInteractableMember)
+        // The core's own endpoints answer a ping because the core carries them, not because
+        // a server behind them is reachable, so they are never checked and never counted.
+        .filter(({ ref }) => !isPresetProxyName(ref.name))
 
       debugLog(`[ProxyGroups] 找到代理数量: ${interactable.length}`)
 
       const url = delayManager.getUrl(groupName)
       debugLog(`[ProxyGroups] 测试URL: ${url}, 超时: ${timeout}ms`)
 
+      // Read once: one run keeps one shape, so the mode stays frozen until it settles.
+      const mode = checkModeSetting.get()
+      const withDelay = mode !== 'speed'
+      const withTraffic = mode !== 'delay'
+
+      // The probe reroutes the core through whatever it is given, so it only ever
+      // sees nodes: in GLOBAL mode the members are groups, and repointing GLOBAL at
+      // a group makes a phantom Selector row appear over the list. Built from the
+      // interactable set, so the core's own endpoints never join a run or its counts.
+      const probeNames = [
+        ...new Set(
+          interactable
+            .filter((member) => member.kind === 'node')
+            .map((member) => member.ref.name),
+        ),
+      ]
+      // Status counts nodes, not occurrences: the same node can sit in a group twice.
+      // A group is excluded even though its ping is measured: it answers with the delay
+      // of the node it currently selects, so counting it would add a server that the
+      // speed stage never probes and report it alive on that node's behalf.
+      const delayNames =
+        probeNames.length > 0
+          ? probeNames
+          : [...new Set(interactable.map(({ ref }) => ref.name))]
+      checkProgress.start(
+        groupName,
+        withDelay ? delayNames : [],
+        withDelay ? [] : probeNames,
+      )
+      // Fields selected for the check start empty: a value cached from an earlier run is
+      // not this run's answer, so neither stage may show a stale number as it starts.
+      if (withDelay) delayManager.reset(delayNames, groupName)
+      if (withTraffic) trafficManager.reset(probeNames)
+      if (withDelay) {
+        delayManager.setBatchObserver((name, delay) =>
+          checkProgress.reportDelay(name, delay, timeout),
+        )
+      }
+
       try {
-        await delayManager.checkListDelay(interactable, groupName, timeout)
-        debugLog(`[ProxyGroups] 延迟测试完成，组: ${groupName}`)
+        if (withDelay) {
+          await delayManager.checkListDelay(
+            interactable,
+            groupName,
+            timeout,
+            undefined,
+            checkProgress.isCancelled,
+          )
+          debugLog(`[ProxyGroups] 延迟测试完成，组: ${groupName}`)
+        }
+
+        // The probe owns the core routing, so it runs after the pings settle,
+        // and only over nodes the ping answered: a Timeout node cannot carry traffic.
+        if (withTraffic && !checkProgress.isCancelled()) {
+          const reachable = withDelay
+            ? probeNames.filter(
+                (name) =>
+                  classifyDelay(
+                    delayManager.getDelay(name, groupName),
+                    timeout,
+                  ) === 'measured',
+              )
+            : probeNames
+          checkProgress.startTraffic(reachable)
+          await trafficManager.checkListTraffic(
+            reachable,
+            groupName,
+            checkProgress.reportTraffic,
+            checkProgress.isCancelled,
+          )
+          debugLog(`[ProxyGroups] 吞吐探测完成，组: ${groupName}`)
+        }
       } catch (error) {
         console.error(`[ProxyGroups] 延迟测试出错，组: ${groupName}`, error)
       } finally {
+        delayManager.setBatchObserver(undefined)
+        checkProgress.finish()
         onProxies()
       }
     }),
