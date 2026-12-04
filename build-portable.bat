@@ -10,4 +10,6 @@ call pnpm i
 call pnpm build
 call pnpm portable
 if not exist Clash.Verge_*_portable.zip exit /b 1
-rd /s /q dist target\release\bundle
+rem The NSIS bundle is skipped when bundling failed, so only remove what is really there.
+rd /s /q dist 2>nul
+if exist target\release\bundle rd /s /q target\release\bundle
