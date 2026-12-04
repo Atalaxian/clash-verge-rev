@@ -62,6 +62,8 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             cmd::get_verge_config,
             cmd::patch_verge_config,
             cmd::test_delay,
+            cmd::test_traffic,
+            cmd::stop_traffic_check,
             cmd::get_app_dir,
             cmd::copy_icon_file,
             cmd::download_icon_cache,

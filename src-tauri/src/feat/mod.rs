@@ -11,6 +11,7 @@ mod profile;
 mod proxy;
 pub(crate) mod proxy_view;
 mod subscription;
+mod traffic;
 mod tun;
 mod window;
 
@@ -25,5 +26,6 @@ pub use listener::*;
 pub use profile::*;
 pub use proxy::*;
 pub use subscription::update_profile;
+pub use traffic::*;
 pub use tun::*;
 pub use window::*;

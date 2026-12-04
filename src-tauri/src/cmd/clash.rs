@@ -126,6 +126,30 @@ pub async fn test_delay(url: std::string::String) -> CmdResult<u32> {
 
 #[tauri::command]
 #[specta::specta]
+pub async fn test_traffic(
+    group: std::string::String,
+    node: std::string::String,
+    url: std::string::String,
+) -> CmdResult<feat::TrafficProbe> {
+    Ok(match feat::test_traffic(group, node, url).await {
+        Ok(probe) => probe,
+        Err(err) => {
+            logging!(error, Type::Cmd, "traffic probe failed: {err:#}");
+            feat::TrafficProbe::blocked(format!("{err:#}"))
+        }
+    })
+}
+
+/// Gives up the throughput probe in flight, if any; the probe restores routing itself.
+#[tauri::command]
+#[specta::specta]
+pub fn stop_traffic_check() -> CmdResult {
+    feat::abort_traffic();
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn save_dns_config(dns_config: crate::ipc::YamlMapping) -> CmdResult {
     use crate::utils::dirs;
     use tokio::fs;
