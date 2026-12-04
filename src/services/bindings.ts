@@ -122,6 +122,13 @@ export const commands = {
   patchVergeConfig: (payload: IVerge_Deserialize) =>
     __TAURI_INVOKE<null>('patch_verge_config', { payload }),
   testDelay: (url: string) => __TAURI_INVOKE<number>('test_delay', { url }),
+  testTraffic: (group: string, node: string, url: string) =>
+    __TAURI_INVOKE<TrafficProbe_Serialize>('test_traffic', {
+      group,
+      node,
+      url,
+    }),
+  stopTrafficCheck: () => __TAURI_INVOKE<null>('stop_traffic_check'),
   getAppDir: () => __TAURI_INVOKE<string>('get_app_dir'),
   copyIconFile: (path: string, iconInfo: IconInfo) =>
     __TAURI_INVOKE<string>('copy_icon_file', { path, iconInfo }),
@@ -1089,6 +1096,50 @@ export type ToggleableProxyPort = {
   enabled: boolean
   port: number
 }
+
+export type TrafficProbe = TrafficProbe_Serialize | TrafficProbe_Deserialize
+
+export type TrafficProbe_Deserialize = {
+  verdict: TrafficVerdict
+  bytes: number
+  elapsed_ms: number
+  /**
+   *  Sampled rate and sample size as printed: rounded to hundredths so the tooltip numbers
+   *  and the rate verdict are the same values a reader can recompute.
+   */
+  mbps: number | null
+  mb: number | null
+  seconds: number | null
+  detail?: string | null
+  /**
+   *  The reference resource also answers through the operating system route, without the
+   *  core: another client's tun or system proxy, or a network that does not block it. The
+   *  numbers below then are not attributable to the tested node alone.
+   */
+  direct_route: boolean
+}
+
+export type TrafficProbe_Serialize = {
+  verdict: TrafficVerdict
+  bytes: number
+  elapsed_ms: number
+  /**
+   *  Sampled rate and sample size as printed: rounded to hundredths so the tooltip numbers
+   *  and the rate verdict are the same values a reader can recompute.
+   */
+  mbps: number | null
+  mb: number | null
+  seconds: number | null
+  detail: string | null
+  /**
+   *  The reference resource also answers through the operating system route, without the
+   *  core: another client's tun or system proxy, or a network that does not block it. The
+   *  numbers below then are not attributable to the tested node alone.
+   */
+  direct_route: boolean
+}
+
+export type TrafficVerdict = 'alive' | 'shaped' | 'blocked'
 
 export type UnlockItem = UnlockItem_Serialize | UnlockItem_Deserialize
 

@@ -1,21 +1,14 @@
-import { useLockFn } from 'ahooks'
 import { useCallback, useEffect, useReducer } from 'react'
 
 import { useVerge } from '@/hooks/use-verge'
+import checkProgress from '@/services/check-progress'
 import delayManager, { type DelayUpdate } from '@/services/delay'
 import {
   isInteractableMember,
   memberDetails,
   type ResolvedProxyMember,
 } from '@/types/proxy-view'
-
-const PRESET_PROXY_NAMES = [
-  'DIRECT',
-  'REJECT',
-  'REJECT-DROP',
-  'PASS',
-  'COMPATIBLE',
-]
+import { isPresetProxyName } from '@/utils/proxy-presets'
 
 const identity = (previous: DelayUpdate, next: DelayUpdate): DelayUpdate =>
   previous.delay === next.delay &&
@@ -31,7 +24,8 @@ export interface UseProxyDelayState {
   delayValue: number
   isPreset: boolean
   timeout: number
-  onDelay: () => Promise<void>
+  /// Re-pings this node alone; ignored while a group run owns the measurements.
+  checkDelay: () => void
 }
 
 export function useProxyDelayState(
@@ -41,7 +35,7 @@ export function useProxyDelayState(
   const name = member.ref.name
   const details = memberDetails(member)
   const unresolved = member.kind === 'unresolved'
-  const isPreset = unresolved || PRESET_PROXY_NAMES.includes(name)
+  const isPreset = unresolved || isPresetProxyName(name)
   const [delayState, setDelayState] = useReducer(identity, INITIAL_DELAY)
   const { verge } = useVerge()
   const timeout = verge?.default_latency_timeout || 10000
@@ -88,17 +82,17 @@ export function useProxyDelayState(
     updateDelay()
   }, [updateDelay])
 
-  const onDelay = useLockFn(async () => {
-    if (!isInteractableMember(member)) return
-    setDelayState({ delay: -2, updatedAt: Date.now() })
-    setDelayState(await delayManager.checkDelay(member, groupName, timeout))
-  })
+  const checkDelay = useCallback(() => {
+    if (isPreset || !isInteractableMember(member) || checkProgress.isRunning())
+      return
+    void delayManager.checkDelay(member, groupName, timeout)
+  }, [groupName, isPreset, member, timeout])
 
   return {
     delayState,
     delayValue: delayState.delay,
     isPreset,
     timeout,
-    onDelay,
+    checkDelay,
   }
 }

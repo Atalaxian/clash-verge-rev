@@ -332,6 +332,14 @@ export async function cmdTestDelay(url: string) {
   return commands.testDelay(url)
 }
 
+export async function cmdTestTraffic(group: string, node: string, url: string) {
+  return commands.testTraffic(group, node, url)
+}
+
+export async function cmdStopTrafficCheck() {
+  return commands.stopTrafficCheck()
+}
+
 export async function invoke_uwp_tool() {
   return commands.invokeUwpTool().catch((err) => showNotice.error(err, 1500))
 }

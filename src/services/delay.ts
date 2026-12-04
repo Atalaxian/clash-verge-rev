@@ -28,6 +28,13 @@ export interface DelayUpdate {
 
 const CACHE_TTL = 30 * 60 * 1000
 
+/// One batch's stop channel: resolved by a stop press, awaited by every ping it runs.
+interface BatchStop {
+  aborted: boolean
+  promise: Promise<void>
+  resolve: () => void
+}
+
 class DelayManager {
   private cache = new Map<string, DelayUpdate>()
   private urlMap = new Map<string, string>()
@@ -43,6 +50,11 @@ class DelayManager {
   >()
   // Suppress sort notifications until every measurement in a group batch settles.
   private activeBatches = new Map<string, number>()
+  // The batch driver watches settles only while its own batch is active.
+  private batchObserver: ((name: string, delay: number) => void) | undefined
+  // A stop press resolves this: a ping in flight gives up instead of waiting out the core's
+  // answer or its own timeout, and `aborted` skips the retry and the settle floor.
+  private batchStop: BatchStop | null = null
 
   private pendingItemUpdates = new Map<string, DelayUpdate[]>()
   private pendingGroupUpdates = new Set<string>()
@@ -152,6 +164,14 @@ class DelayManager {
     return snapshot
   }
 
+  /// Reports every settled write of an active batch by name, so the observer can tell a
+  /// node it owns from one measured elsewhere while the batch was running.
+  setBatchObserver(
+    observer: ((name: string, delay: number) => void) | undefined,
+  ) {
+    this.batchObserver = observer
+  }
+
   setUrl(group: string, url: string) {
     if (!isValidUrl(url)) {
       debugLog(`[DelayManager] 拒绝无效测试URL，组: ${group}, URL: ${url}`)
@@ -216,6 +236,10 @@ class DelayManager {
 
     this.cache.set(key, update)
 
+    if ((this.activeBatches.get(group) ?? 0) > 0) {
+      this.batchObserver?.(name, delay)
+    }
+
     const queue = this.pendingItemUpdates.get(key)
     if (queue) {
       queue.push(update)
@@ -252,9 +276,9 @@ class DelayManager {
     const details = memberDetails(member)
     const name = member.ref.name
     const update = this.getDelayUpdate(name, group)
-    if (update && (update.delay >= 0 || update.delay === -2)) {
-      return update.delay
-    }
+    // A cached entry is this session's own answer, including the empty one a run starts
+    // from: falling back to the core's history here would refill a field the run cleared.
+    if (update) return update.delay
 
     if (details?.history && details.history.length > 0) {
       return details.history[details.history.length - 1].delay || 1e6
@@ -271,6 +295,35 @@ class DelayManager {
     if (providerName)
       return healthcheckNodeInProvider(providerName, name, url, timeout)
     return delayProxyByName(name, url, timeout)
+  }
+
+  /// A run starts from an empty board: a value cached from an earlier run is not this
+  /// run's answer, so the fields selected for the check must not keep showing it. The
+  /// cleared entry stays cached rather than being deleted, or the core's history would
+  /// refill the field the moment the row remounts.
+  reset(names: string[], group: string) {
+    const cleared: DelayUpdate = { delay: -1, updatedAt: Date.now() }
+    names.forEach((name) => {
+      const key = hashKey(name, group)
+      this.cache.set(key, cleared)
+
+      const queue = this.pendingItemUpdates.get(key)
+      if (queue) {
+        queue.push(cleared)
+      } else {
+        this.pendingItemUpdates.set(key, [cleared])
+      }
+    })
+    this.scheduleItemFlush()
+  }
+
+  /// Drops the batch in flight: nodes still queued never start, and a ping in flight settles
+  /// as untested at once instead of waiting for the core.
+  stop() {
+    const stop = this.batchStop
+    if (!stop) return
+    stop.aborted = true
+    stop.resolve()
   }
 
   /** A single test may notify immediately; a batch defers notification until it settles. */
@@ -291,6 +344,7 @@ class DelayManager {
     group: string,
     timeout: number,
     onRetry?: () => void,
+    stop?: BatchStop,
   ): Promise<DelayUpdate> {
     const name = member.ref.name
     const providerName =
@@ -315,19 +369,28 @@ class DelayManager {
           new Promise<ProxyDelay>((resolve) => {
             setTimeout(() => resolve({ delay: 0 }), timeout)
           }),
+          // A stopped batch settles its in-flight node at once instead of waiting for the
+          // core, which may take the whole timeout to answer.
+          ...(stop
+            ? [stop.promise.then<ProxyDelay>(() => ({ delay: -1 }))]
+            : []),
         ])
 
       let result = await attempt()
+      if (stop?.aborted) return this.setDelay(name, group, -1)
       // Retried once before anything is published, so a transient failure never surfaces.
       if (classifyDelay(result.delay, timeout) === 'timeout') {
         onRetry?.()
         result = await attempt()
+        if (stop?.aborted) return this.setDelay(name, group, -1)
       }
 
       const elapsedTime = Date.now() - startTime
-      if (elapsedTime < 500) {
+      if (!stop?.aborted && elapsedTime < 500) {
         await new Promise((resolve) => setTimeout(resolve, 500 - elapsedTime))
       }
+
+      if (stop?.aborted) return this.setDelay(name, group, -1)
 
       const delay = result.delay
       const elapsed = elapsedTime
@@ -335,6 +398,7 @@ class DelayManager {
 
       return this.setDelay(name, group, delay, { elapsed })
     } catch (error) {
+      if (stop?.aborted) return this.setDelay(name, group, -1)
       await new Promise((resolve) => setTimeout(resolve, 500))
       console.error(`[DelayManager] 延迟测试出错，代理: ${name}`, error)
       const delay = 1e6 // error
@@ -349,15 +413,24 @@ class DelayManager {
     group: string,
     timeout: number,
     concurrency = 36,
+    isCancelled?: () => boolean,
   ) {
     debugLog(
       `[DelayManager] 批量测试延迟开始，组: ${group}, 数量: ${proxies.length}, 并发数: ${concurrency}`,
     )
     const names = proxies.map((member) => member.ref.name)
     this.activeBatches.set(group, (this.activeBatches.get(group) ?? 0) + 1)
-    names.forEach((name) => {
-      this.setDelay(name, group, -2)
-    })
+    let resolveStop: () => void = () => {}
+    const stop: BatchStop = {
+      aborted: false,
+      promise: new Promise<void>((resolve) => {
+        resolveStop = resolve
+      }),
+      resolve: () => resolveStop(),
+    }
+    this.batchStop = stop
+    // The queue is not marked: only a node a worker is actually measuring shows the
+    // pending state, so the dots track the nodes in flight rather than the whole list.
 
     let index = 0
     let detached = 0
@@ -367,24 +440,34 @@ class DelayManager {
       const currMember = proxies[index++]
       if (!currMember) return
       const currName = currMember.ref.name
+      if (isCancelled?.()) return
       // A retry frees its slot so dead nodes do not halve the throughput.
       let next: Promise<void> | undefined
 
       try {
         // Stagger requests so a batch does not hit the core at once.
-        if (index > 1) {
+        if (index > 1 && !stop.aborted) {
           await new Promise((resolve) =>
             setTimeout(resolve, Math.random() * 200),
           )
         }
 
+        // Marked here, after the stagger, so the dots start with the measurement.
+        this.setDelay(currName, group, -2)
+
         // Do not reorder a list around the pointer while batch results are arriving.
-        await this.measureDelay(currMember, group, timeout, () => {
-          // Bounds a batch to twice its concurrency.
-          if (detached >= actualConcurrency) return
-          detached++
-          next = help()
-        })
+        await this.measureDelay(
+          currMember,
+          group,
+          timeout,
+          () => {
+            // Bounds a batch to twice its concurrency.
+            if (detached >= actualConcurrency) return
+            detached++
+            next = help()
+          },
+          stop,
+        )
       } catch (error) {
         console.error(
           `[DelayManager] 批量测试单个代理出错，代理: ${currName}`,
@@ -408,6 +491,15 @@ class DelayManager {
     try {
       await Promise.all(promiseList)
     } finally {
+      if (this.batchStop === stop) this.batchStop = null
+      // Members a stopped batch never reached must not keep claiming a running test.
+      if (isCancelled?.()) {
+        names.forEach((name) => {
+          if (this.getDelayUpdate(name, group)?.delay === -2)
+            this.setDelay(name, group, -1)
+        })
+      }
+
       // Always release the batch and notify; otherwise failures leave stale sort state.
       const remaining = (this.activeBatches.get(group) ?? 1) - 1
       if (remaining > 0) {
