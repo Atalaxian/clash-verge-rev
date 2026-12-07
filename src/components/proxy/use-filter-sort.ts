@@ -43,6 +43,13 @@ const regex2 = /type=(.*)/i
 const DELAY_SORT_WEIGHT = 0.5
 const SPEED_SORT_WEIGHT = 0.5
 
+/// Borderline answers cost points on top of the rank halves, so a node that only
+/// answers marginally drops below the nodes that answer cleanly.
+const DELAY_MODERATE_MS = 100
+const DELAY_STRONG_MS = 200
+const SPEED_MODERATE_MBPS = 2
+const SPEED_STRONG_MBPS = 1
+
 export const isDelayFilter = (filterText: string) =>
   regex1.test(filterText.trim())
 
@@ -215,9 +222,21 @@ function sortProxies(
       const speedRanks = byRank(
         [...tier].sort((a, b) => speeds[b] - speeds[a] || byName(a, b)),
       )
+      // A strong penalty outweighs every rank in the tier, a moderate one half of it,
+      // so penalties demote without erasing the rank order among penalized nodes.
+      const demote = (hit: boolean, moderate: boolean) =>
+        hit ? tier.length : moderate ? tier.length / 2 : 0
       const score = (index: number) =>
         DELAY_SORT_WEIGHT * (delayRanks.get(index) ?? 0) +
-        SPEED_SORT_WEIGHT * (speedRanks.get(index) ?? 0)
+        SPEED_SORT_WEIGHT * (speedRanks.get(index) ?? 0) +
+        demote(
+          delays[index] >= DELAY_STRONG_MS,
+          delays[index] >= DELAY_MODERATE_MS,
+        ) +
+        demote(
+          speeds[index] <= SPEED_STRONG_MBPS,
+          speeds[index] <= SPEED_MODERATE_MBPS,
+        )
 
       return tier.sort((a, b) => score(a) - score(b) || byName(a, b))
     }

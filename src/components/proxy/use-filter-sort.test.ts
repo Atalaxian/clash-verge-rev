@@ -113,7 +113,19 @@ test('ranks alive nodes, then shaped ones, then queued nodes ahead of failures',
     'REJECT',
   ]
   expect(names(filterSort(list, group, '', 3))).toEqual(expected)
-  expect(names(filterSort(list, group, '', 4))).toEqual(expected)
+  // The composite sort demotes the 120 ms node for its borderline ping.
+  expect(names(filterSort(list, group, '', 4))).toEqual([
+    'slow',
+    'fast',
+    'shaped',
+    'queued',
+    'blocked',
+    'pending',
+    'timeout',
+    'error',
+    'DIRECT',
+    'REJECT',
+  ])
   // The ping sort ignores throughput, so the shaped node ranks on its delay alone.
   expect(names(filterSort(list, group, '', 1))).toEqual([
     'slow',
@@ -166,6 +178,50 @@ test('reads each occurrence once and keeps cached values on the next call', () =
   expect(filterSort(list, 'expiry', '', 0)).toBe(list)
   filterSort(list, 'expiry', '', 2)
   expect(get).not.toHaveBeenCalled()
+})
+
+test('demotes borderline pings and throughput on the composite sort', () => {
+  const group = 'penalties'
+  const values: Array<[string, number, number]> = [
+    ['clean', 30, 50],
+    ['delay-moderate', 150, 50],
+    ['speed-moderate', 40, 1.5],
+    ['delay-strong', 250, 50],
+    ['speed-strong', 50, 0.5],
+  ]
+  const results = new Map(
+    values.map(([name, , mbps]) => [name, probe('alive', mbps)]),
+  )
+  const list = values.map(([name, delay], i) => {
+    delayManager.setDelay(name, group, delay)
+    return node(i, delay, name)
+  })
+  vi.spyOn(trafficManager, 'getTraffic').mockImplementation((name) =>
+    results.get(name),
+  )
+
+  expect(names(filterSort(list, group, '', 4))).toEqual([
+    'clean',
+    'delay-moderate',
+    'speed-moderate',
+    'delay-strong',
+    'speed-strong',
+  ])
+  // Neither axis alone carries the penalty: a slow ping still ranks on its ping.
+  expect(names(filterSort(list, group, '', 1))).toEqual([
+    'clean',
+    'speed-moderate',
+    'speed-strong',
+    'delay-moderate',
+    'delay-strong',
+  ])
+  expect(names(filterSort(list, group, '', 3))).toEqual([
+    'clean',
+    'delay-moderate',
+    'delay-strong',
+    'speed-moderate',
+    'speed-strong',
+  ])
 })
 
 test('treats an unfinished core test as untested instead of an error', () => {
