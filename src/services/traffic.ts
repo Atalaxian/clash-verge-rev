@@ -1,4 +1,5 @@
 import { debugLog } from '@/utils/debug'
+import { SPEED_MODERATE_MBPS, SPEED_STRONG_MBPS } from '@/utils/proxy-quality'
 
 import type { TrafficProbe } from './bindings'
 import { cmdStopTrafficCheck, cmdTestTraffic } from './cmds'
@@ -177,7 +178,8 @@ class TrafficManager {
 
   formatTrafficColor(probe: TrafficProbe) {
     if (probe.verdict === 'blocked') return 'error.main'
-    if (probe.verdict === 'shaped') return 'warning.main'
+    if ((probe.mbps ?? 0) <= SPEED_STRONG_MBPS) return 'warning.main'
+    if ((probe.mbps ?? 0) <= SPEED_MODERATE_MBPS) return 'primary.main'
     return 'success.main'
   }
 }

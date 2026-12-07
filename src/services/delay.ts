@@ -13,6 +13,7 @@ import {
 import { debugLog } from '@/utils/debug'
 import { classifyDelay, DEFAULT_DELAY_TIMEOUT } from '@/utils/delay'
 import { isValidUrl } from '@/utils/network'
+import { DELAY_MODERATE_MS, DELAY_STRONG_MS } from '@/utils/proxy-quality'
 
 export type DelaySnapshot = {
   of: (member: ResolvedProxyMember) => number
@@ -532,8 +533,8 @@ class DelayManager {
         return 'error.main'
       case 'measured':
         // Colour and signal bars intentionally use different grading thresholds.
-        if (delay >= 400) return 'warning.main'
-        if (delay >= 250) return 'primary.main'
+        if (delay >= DELAY_STRONG_MS) return 'warning.main'
+        if (delay >= DELAY_MODERATE_MS) return 'primary.main'
         return 'success.main'
     }
   }
