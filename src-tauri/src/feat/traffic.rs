@@ -1,6 +1,6 @@
 //! Real-throughput probe: whether traffic from a blocked resource actually reaches the
 //! client through a node, and at what rate. A latency ping alone cannot tell a usable node
-//! from one whose traffic is dropped or shaped.
+//! from one whose traffic is dropped.
 
 use crate::config::{Config, MixedPort};
 use crate::core::handle;
@@ -19,8 +19,6 @@ const MAX_BYTES: u64 = 100 * 1000 * 1000;
 /// Enough of a sample to grade the rate; healthy nodes stop here instead of spending the
 /// whole window and the download quota on every node of a group.
 const MIN_SAMPLE: u64 = 4 * 1000 * 1000;
-/// Below 1 Mb/s the node answers pings but does not carry usable traffic.
-const SHAPED_MBPS: f64 = 1.0;
 /// Stream URLs appear early in the watch page; scanning further buys nothing.
 const PAGE_SCAN_BYTES: usize = 512 * 1024;
 const USER_AGENT: &str =
@@ -42,7 +40,6 @@ pub fn abort_traffic() {
 #[serde(rename_all = "snake_case")]
 pub enum TrafficVerdict {
     Alive,
-    Shaped,
     Blocked,
 }
 
@@ -111,7 +108,7 @@ async fn direct_slice(url: &str) -> Result<usize> {
     while got < BASELINE_MAX_BYTES {
         match response.chunk().await {
             Ok(Some(chunk)) => got += chunk.len(),
-            // A shaped or blocked route answers and then stops, or hits the timeout.
+            // A route that cannot carry the reference answers and then stops, or hits the timeout.
             Ok(None) | Err(_) => break,
         }
     }
@@ -350,8 +347,6 @@ async fn measure(url: &str) -> Result<TrafficProbe> {
     };
     let verdict = if total == 0 {
         TrafficVerdict::Blocked
-    } else if mbps < SHAPED_MBPS {
-        TrafficVerdict::Shaped
     } else {
         TrafficVerdict::Alive
     };

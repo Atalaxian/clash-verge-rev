@@ -35,7 +35,6 @@ export const ProxyCheckStatus = () => {
         total: progress.trafficTotal,
         left: progress.trafficTotal - progress.trafficDone,
         alive: progress.trafficAlive,
-        shaped: progress.trafficShaped,
         blocked: progress.trafficBlocked,
       }),
     )

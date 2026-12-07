@@ -76,7 +76,7 @@ test('ranks every node that answered above timeout and error nodes', () => {
   ])
 })
 
-test('ranks alive nodes, then shaped ones, then queued nodes ahead of failures', () => {
+test('ranks measured nodes, then queued nodes ahead of failures', () => {
   vi.spyOn(Date, 'now').mockReturnValue(1000)
   const group = 'traffic-tiers'
   const values: Array<[string, number, TrafficUpdate | undefined, string?]> = [
@@ -85,7 +85,7 @@ test('ranks alive nodes, then shaped ones, then queued nodes ahead of failures',
     ['timeout', 0, probe('alive', 20)],
     ['fast', 120, probe('alive', 40)],
     ['slow', 20, probe('alive', 5)],
-    ['shaped', 60, probe('shaped', 0.6)],
+    ['weak', 60, probe('alive', 0.6)],
     ['queued', 40, undefined],
     ['pending', -1, undefined],
     ['DIRECT', 1, probe('alive', 99), 'direct'],
@@ -103,7 +103,7 @@ test('ranks alive nodes, then shaped ones, then queued nodes ahead of failures',
   const expected = [
     'fast',
     'slow',
-    'shaped',
+    'weak',
     'queued',
     'blocked',
     'pending',
@@ -113,11 +113,12 @@ test('ranks alive nodes, then shaped ones, then queued nodes ahead of failures',
     'REJECT',
   ]
   expect(names(filterSort(list, group, '', 3))).toEqual(expected)
-  // The composite sort demotes the 120 ms node for its borderline ping.
+  // The composite sort demotes the 120 ms node for its borderline ping and the
+  // 0.6 Mb/s node for its throughput.
   expect(names(filterSort(list, group, '', 4))).toEqual([
     'slow',
     'fast',
-    'shaped',
+    'weak',
     'queued',
     'blocked',
     'pending',
@@ -126,12 +127,12 @@ test('ranks alive nodes, then shaped ones, then queued nodes ahead of failures',
     'DIRECT',
     'REJECT',
   ])
-  // The ping sort ignores throughput, so the shaped node ranks on its delay alone.
+  // The ping sort ignores throughput, so the weak node ranks on its delay alone.
   expect(names(filterSort(list, group, '', 1))).toEqual([
     'slow',
     'blocked',
     'queued',
-    'shaped',
+    'weak',
     'fast',
     'pending',
     'timeout',

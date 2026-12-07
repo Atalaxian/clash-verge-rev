@@ -101,7 +101,7 @@
     },
     "check": {
       "delayProgress": "{{group}}: delay check {{done}}/{{total}}, {{left}} left — {{alive}} alive, {{timeout}} timeout, {{error}} error",
-      "trafficProgress": "{{group}}: speed check {{done}}/{{total}}, {{left}} left — {{alive}} alive, {{shaped}} shaped, {{blocked}} blocked"
+      "trafficProgress": "{{group}}: speed check {{done}}/{{total}}, {{left}} left — {{alive}} alive, {{blocked}} blocked"
     },
     "title": {
       "default": "Vekil Grupları",

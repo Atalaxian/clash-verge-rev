@@ -11,6 +11,12 @@ import {
   compareByDelay,
   DEFAULT_DELAY_TIMEOUT,
 } from '@/utils/delay'
+import {
+  DELAY_MODERATE_MS,
+  DELAY_STRONG_MS,
+  SPEED_MODERATE_MBPS,
+  SPEED_STRONG_MBPS,
+} from '@/utils/proxy-quality'
 import { compileStringMatcher } from '@/utils/search-matcher'
 
 import type { ResolvedMemberOccurrence } from './use-render-list'
@@ -42,13 +48,6 @@ const regex2 = /type=(.*)/i
 /// Both halves of the composite sort weigh the same.
 const DELAY_SORT_WEIGHT = 0.5
 const SPEED_SORT_WEIGHT = 0.5
-
-/// Borderline answers cost points on top of the rank halves, so a node that only
-/// answers marginally drops below the nodes that answer cleanly.
-const DELAY_MODERATE_MS = 100
-const DELAY_STRONG_MS = 200
-const SPEED_MODERATE_MBPS = 2
-const SPEED_STRONG_MBPS = 1
 
 export const isDelayFilter = (filterText: string) =>
   regex1.test(filterText.trim())
@@ -136,18 +135,16 @@ function filterProxies(
 
 /// A node ranks only where both of its measurements exist. Anything still queued for a
 /// check, or that failed one, forms the fixed tail below, so a slow value can never sit
-/// under a failure. Nodes that answer pings yet carry traffic below the shaping threshold
-/// keep a tier of their own, just under the nodes that carry it.
+/// under a failure.
 const TIER_RANKED = 0
-const TIER_SPEED_SHAPED = 1
-const TIER_SPEED_QUEUE = 2
-const TIER_SPEED_BLOCKED = 3
-const TIER_DELAY_QUEUE = 4
-const TIER_TIMEOUT = 5
-const TIER_ERROR = 6
+const TIER_SPEED_QUEUE = 1
+const TIER_SPEED_BLOCKED = 2
+const TIER_DELAY_QUEUE = 3
+const TIER_TIMEOUT = 4
+const TIER_ERROR = 5
 /// The core's built-in endpoints answer any ping and carry no node traffic, so they sit
 /// after every real node instead of in front of it.
-const TIER_ENDPOINT = 7
+const TIER_ENDPOINT = 6
 
 const isEndpoint = (member: ResolvedMemberOccurrence['member']) => {
   const type = memberDetails(member)?.type.toLowerCase()
@@ -192,8 +189,6 @@ function sortProxies(
         if (state === 'error') tiers[TIER_ERROR].push(index)
         else if (state === 'timeout') tiers[TIER_TIMEOUT].push(index)
         else if (state !== 'measured') tiers[TIER_DELAY_QUEUE].push(index)
-        else if (sortType !== 1 && probes[index]?.verdict === 'shaped')
-          tiers[TIER_SPEED_SHAPED].push(index)
         else if (sortType !== 1 && speeds[index] === BLOCKED_SPEED)
           tiers[TIER_SPEED_BLOCKED].push(index)
         else if (sortType !== 1 && speeds[index] === UNTESTED_SPEED)
@@ -241,10 +236,7 @@ function sortProxies(
       return tier.sort((a, b) => score(a) - score(b) || byName(a, b))
     }
 
-    const order = [
-      ...rankTier(tiers[TIER_RANKED]),
-      ...rankTier(tiers[TIER_SPEED_SHAPED]),
-    ]
+    const order = rankTier(tiers[TIER_RANKED])
 
     const tail = tiers
       .slice(TIER_SPEED_QUEUE)

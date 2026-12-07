@@ -1139,7 +1139,7 @@ export type TrafficProbe_Serialize = {
   direct_route: boolean
 }
 
-export type TrafficVerdict = 'alive' | 'shaped' | 'blocked'
+export type TrafficVerdict = 'alive' | 'blocked'
 
 export type UnlockItem = UnlockItem_Serialize | UnlockItem_Deserialize
 

@@ -21,7 +21,6 @@ export interface CheckProgress {
   trafficTotal: number
   trafficDone: number
   trafficAlive: number
-  trafficShaped: number
   trafficBlocked: number
   /// Set by a stop press; stays true while the batch drains.
   cancelled: boolean
@@ -70,7 +69,6 @@ class CheckProgressTracker {
       trafficTotal: trafficNames.length,
       trafficDone: 0,
       trafficAlive: 0,
-      trafficShaped: 0,
       trafficBlocked: 0,
       cancelled: false,
     }
@@ -114,7 +112,6 @@ class CheckProgressTracker {
       trafficTotal: names.length,
       trafficDone: 0,
       trafficAlive: 0,
-      trafficShaped: 0,
       trafficBlocked: 0,
     }
     this.notify()
@@ -130,8 +127,6 @@ class CheckProgressTracker {
       ...progress,
       trafficDone: progress.trafficDone + 1,
       trafficAlive: progress.trafficAlive + (probe.verdict === 'alive' ? 1 : 0),
-      trafficShaped:
-        progress.trafficShaped + (probe.verdict === 'shaped' ? 1 : 0),
       trafficBlocked:
         progress.trafficBlocked + (probe.verdict === 'blocked' ? 1 : 0),
     }

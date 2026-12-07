@@ -101,7 +101,7 @@
     },
     "check": {
       "delayProgress": "{{group}}: проверка задержки {{done}}/{{total}}, осталось {{left}} — живых {{alive}}, Timeout {{timeout}}, Error {{error}}",
-      "trafficProgress": "{{group}}: проверка скорости {{done}}/{{total}}, осталось {{left}} — живых {{alive}}, шейпинг {{shaped}}, заблокировано {{blocked}}"
+      "trafficProgress": "{{group}}: проверка скорости {{done}}/{{total}}, осталось {{left}} — живых {{alive}}, заблокировано {{blocked}}"
     },
     "title": {
       "default": "Группы прокси",
