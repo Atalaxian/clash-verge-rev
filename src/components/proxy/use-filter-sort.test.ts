@@ -142,7 +142,7 @@ test('falls back to the default sort when the mode hides the stored one', () => 
   expect(nextSortType('delay-speed', 4)).toBe(0)
 })
 
-test('reads each occurrence once and observes cache updates and expiry on the next call', () => {
+test('reads each occurrence once and keeps cached values on the next call', () => {
   const clock = vi.spyOn(Date, 'now').mockReturnValue(1000)
   const list = [
     node(0, 50),
@@ -156,15 +156,8 @@ test('reads each occurrence once and observes cache updates and expiry on the ne
   expect(filterSort(list, 'expiry', '', 1)).toEqual(cachedOrder)
   expect(get).toHaveBeenCalledTimes(list.length)
   list.forEach((item, i) => expect(get.mock.calls[i][0]).toBe(item.member))
-  clock.mockReturnValue(1000 + 30 * 60 * 1000)
-  expect(filterSort(list, 'expiry', '', 1)).toEqual(cachedOrder)
   clock.mockReturnValue(1001 + 30 * 60 * 1000)
-  expect(filterSort(list, 'expiry', '', 1)).toEqual([
-    list[2],
-    list[1],
-    list[3],
-    list[0],
-  ])
+  expect(filterSort(list, 'expiry', '', 1)).toEqual(cachedOrder)
   delayManager.setDelay('0', 'expiry', 2)
   expect(filterSort(list, 'expiry', '', 1)).toEqual(cachedOrder)
   get.mockClear()
@@ -173,4 +166,13 @@ test('reads each occurrence once and observes cache updates and expiry on the ne
   expect(filterSort(list, 'expiry', '', 0)).toBe(list)
   filterSort(list, 'expiry', '', 2)
   expect(get).not.toHaveBeenCalled()
+})
+
+test('treats an unfinished core test as untested instead of an error', () => {
+  const group = 'history'
+  const list = [node(0, 0, 'core-failed'), node(1, 1e6, 'errored')]
+  expect(names(filterSort(list, group, '', 1))).toEqual([
+    'core-failed',
+    'errored',
+  ])
 })

@@ -14,8 +14,6 @@ export interface TrafficUpdate {
   updatedAt: number
 }
 
-const CACHE_TTL = 30 * 60 * 1000
-
 class TrafficManager {
   private cache = new Map<string, TrafficUpdate>()
   private listenerMap = new Map<string, Set<(update: TrafficUpdate) => void>>()
@@ -87,15 +85,9 @@ class TrafficManager {
   }
 
   getTraffic(name: string) {
-    const entry = this.cache.get(name)
-    if (!entry) return undefined
-
-    if (Date.now() - entry.updatedAt > CACHE_TTL) {
-      this.cache.delete(name)
-      return undefined
-    }
-
-    return entry
+    // A probe's verdict lives until a run replaces it: nothing else can restate it, and
+    // dropping it would empty the field and collapse the speed ordering.
+    return this.cache.get(name)
   }
 
   async checkTraffic(name: string, group: string): Promise<TrafficUpdate> {

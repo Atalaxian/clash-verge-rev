@@ -26,8 +26,6 @@ export interface DelayUpdate {
   updatedAt: number
 }
 
-const CACHE_TTL = 30 * 60 * 1000
-
 /// One batch's stop channel: resolved by a stop press, awaited by every ping it runs.
 interface BatchStop {
   aborted: boolean
@@ -253,17 +251,9 @@ class DelayManager {
 
   getDelayUpdate(name: string, group: string) {
     const key = hashKey(name, group)
-    const entry = this.cache.get(key)
-    if (!entry) return undefined
-
-    if (Date.now() - entry.updatedAt > CACHE_TTL) {
-      this.cache.delete(key)
-      return undefined
-    }
-
-    // Entries are replaced, never mutated, so the cached object is shared
-    // directly; readers treat it as immutable.
-    return entry
+    // A measurement lives until a run replaces it: the core cannot restate it, and
+    // dropping it would silently empty the field and unrank the node in a sort.
+    return this.cache.get(key)
   }
 
   getDelay(name: string, group: string) {
@@ -281,7 +271,9 @@ class DelayManager {
     if (update) return update.delay
 
     if (details?.history && details.history.length > 0) {
-      return details.history[details.history.length - 1].delay || 1e6
+      // The core writes 0 for a test it did not complete; nothing was measured, so the
+      // node is untested rather than errored, and it sorts with the untested queue.
+      return details.history[details.history.length - 1].delay || -1
     }
     return -1
   }
