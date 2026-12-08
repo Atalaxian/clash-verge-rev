@@ -1,4 +1,3 @@
-import { CheckCircleOutlineRounded } from '@mui/icons-material'
 import {
   alpha,
   Box,
@@ -143,7 +142,7 @@ export const ProxyItem = (props: Props) => {
           }}
         >
           {/* Delay and speed stack in the row's right column, in mode order, so the pair
-              reads top-to-bottom before the selection mark. */}
+              reads top-to-bottom and the row height stays the same as the name line. */}
           <Box
             sx={{
               display: 'flex',
@@ -203,14 +202,6 @@ export const ProxyItem = (props: Props) => {
                 onCheck={checkTraffic}
               />
             )}
-
-            {!unresolved &&
-              delayValue !== -2 &&
-              delayValue <= 0 &&
-              selected && (
-                // 展示已选择的 icon
-                <CheckCircleOutlineRounded sx={{ fontSize: 16 }} />
-              )}
           </Box>
         </ListItemIcon>
       </ListItemButton>
