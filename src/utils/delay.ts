@@ -1,5 +1,7 @@
 /** Normalizes latency values and the core's non-measurement sentinels. */
 
+import { POOR_DELAY_MS } from '@/utils/proxy-quality'
+
 export const DEFAULT_DELAY_TIMEOUT = 10000
 
 const TESTING = -2
@@ -11,6 +13,7 @@ export type DelayState =
   | 'untested'
   | 'error'
   | 'timeout'
+  | 'poor'
   | 'measured'
 
 export const classifyDelay = (
@@ -22,6 +25,7 @@ export const classifyDelay = (
   if (delay < 0) return 'untested'
   if (delay > IMPLAUSIBLE_DELAY) return 'error'
   if (delay === 0 || delay >= timeout) return 'timeout'
+  if (delay >= POOR_DELAY_MS) return 'poor'
   return 'measured'
 }
 
@@ -30,14 +34,16 @@ const rankOf = (state: DelayState): number => {
   switch (state) {
     case 'measured':
       return 0
-    case 'timeout':
+    case 'poor':
       return 1
-    case 'error':
+    case 'timeout':
       return 2
-    case 'testing':
+    case 'error':
       return 3
-    case 'untested':
+    case 'testing':
       return 4
+    case 'untested':
+      return 5
   }
 }
 
@@ -53,6 +59,6 @@ export const compareByDelay = (
   const rankDifference = rankOf(aState) - rankOf(bState)
   if (rankDifference !== 0) return rankDifference
 
-  if (aState !== 'measured') return 0
+  if (aState !== 'measured' && aState !== 'poor') return 0
   return a - b
 }

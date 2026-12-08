@@ -1,5 +1,9 @@
 import { debugLog } from '@/utils/debug'
-import { SPEED_MODERATE_MBPS, SPEED_STRONG_MBPS } from '@/utils/proxy-quality'
+import {
+  POOR_SPEED_MBPS,
+  SPEED_MODERATE_MBPS,
+  SPEED_STRONG_MBPS,
+} from '@/utils/proxy-quality'
 
 import type { TrafficProbe } from './bindings'
 import { cmdStopTrafficCheck, cmdTestTraffic } from './cmds'
@@ -235,6 +239,7 @@ class TrafficManager {
 
   formatTraffic(probe: TrafficProbe) {
     if (probe.verdict === 'blocked') return 'Blocked'
+    if ((probe.mbps ?? 0) <= POOR_SPEED_MBPS) return 'Poor'
     return `${(probe.mbps ?? 0).toFixed(2)} Mb/s`
   }
 
