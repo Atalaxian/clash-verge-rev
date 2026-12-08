@@ -26,6 +26,64 @@ class TrafficManager {
   private pendingUpdates = new Map<string, TrafficUpdate[]>()
   private flushScheduled = false
 
+  // A list sorted by throughput reorders as probes settle, so it watches the group its
+  // run belongs to instead of subscribing to every node in it.
+  private groupListeners = new Map<string, Set<() => void>>()
+  private groupSettles = new Map<string, number>()
+  // Consumers compare snapshot identity; rebuilt only when a probe of any group settles.
+  private groupSetSnapshots = new Map<string, ReadonlyMap<string, number>>()
+
+  addGroupListener(group: string, listener: () => void): () => void {
+    const listeners = this.groupListeners.get(group) ?? new Set()
+    listeners.add(listener)
+    this.groupListeners.set(group, listeners)
+
+    return () => {
+      const current = this.groupListeners.get(group)
+      if (!current) return
+      current.delete(listener)
+      if (current.size === 0) this.groupListeners.delete(group)
+    }
+  }
+
+  /// Compare this identity to notice that a probe of the group settled.
+  groupSettleVersion(group: string): number {
+    return this.groupSettles.get(group) ?? 0
+  }
+
+  /** Cached versions for `useSyncExternalStore` identity comparisons. */
+  groupsSettleVersions(groupKey: string): ReadonlyMap<string, number> {
+    const cached = this.groupSetSnapshots.get(groupKey)
+    if (cached) return cached
+
+    const versions = new Map(
+      (JSON.parse(groupKey) as string[]).map((name) => [
+        name,
+        this.groupSettleVersion(name),
+      ]),
+    )
+    this.groupSetSnapshots.set(groupKey, versions)
+    return versions
+  }
+
+  private notifyGroup(group: string) {
+    this.groupSettles.set(group, this.groupSettleVersion(group) + 1)
+    this.groupSetSnapshots.clear()
+    const listeners = this.groupListeners.get(group)
+    if (!listeners) return
+    // Copied before iterating: a listener is free to unsubscribe as it runs.
+    for (const listener of [...listeners]) {
+      try {
+        listener()
+      } catch (error) {
+        console.error(
+          `[TrafficManager] 通知分组探测监听器失败: ${group}`,
+          error,
+        )
+      }
+    }
+  }
+
   private scheduleFlush() {
     if (this.flushScheduled) return
     this.flushScheduled = true
@@ -102,11 +160,13 @@ class TrafficManager {
       debugLog(
         `[TrafficManager] 探测完成，代理: ${name}, 结果: ${probe.verdict}, ${probe.mbps} Mb/s`,
       )
-      return this.setProbe(name, probe)
+      const update = this.setProbe(name, probe)
+      this.notifyGroup(group)
+      return update
     } catch (error) {
       if (generation !== this.generation) return { probe: null, updatedAt: 0 }
       console.error(`[TrafficManager] 探测出错，代理: ${name}`, error)
-      return this.setProbe(name, {
+      const update = this.setProbe(name, {
         verdict: 'blocked',
         bytes: 0,
         elapsed_ms: 0,
@@ -116,6 +176,8 @@ class TrafficManager {
         detail: String(error),
         direct_route: false,
       })
+      this.notifyGroup(group)
+      return update
     }
   }
 

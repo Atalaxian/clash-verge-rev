@@ -3,6 +3,7 @@ import { useMemo, useRef } from 'react'
 import { useCheckMode } from '@/hooks/use-check-mode'
 import { useRuntimeConfig } from '@/hooks/use-clash'
 import { useGroupsDelays } from '@/hooks/use-group-delays'
+import { useGroupsTrafficVersions } from '@/hooks/use-groups-traffic'
 import { useVerge } from '@/hooks/use-verge'
 import { useAppRefreshers, useProxiesData } from '@/providers/app-data-context'
 import type { DelaySnapshot } from '@/services/delay'
@@ -74,6 +75,8 @@ type GroupCache = {
   /// This group's own delays. Compared by identity so that a test settling in one group
   /// does not throw away every other group's sorted order.
   delays: DelaySnapshot | undefined
+  /// Bumped by a throughput probe of this group settling, for the same reason.
+  speed: number | undefined
   occurrences: ResolvedMemberOccurrence[] | undefined
   projected: ResolvedMemberOccurrence[] | undefined
   items: IRenderItem[]
@@ -219,11 +222,12 @@ export const useRenderList = (
     return renderGroups
       .filter((group) => {
         const state = headStates[group.name] || DEFAULT_STATE
+        // Any sort reorders, on either axis, so a settling measurement must rebuild rows.
         return (
-          (state.open || group === proxyView.global) &&
-          (effectiveSortType(checkMode, state.sortType) === 1 ||
-            isDelayFilter(state.filterText) ||
-            repeatedNameGroups.has(group.name))
+          ((state.open || group === proxyView.global) &&
+            effectiveSortType(checkMode, state.sortType) !== 0) ||
+          isDelayFilter(state.filterText) ||
+          repeatedNameGroups.has(group.name)
         )
       })
       .map(({ name }) => name)
@@ -236,6 +240,7 @@ export const useRenderList = (
     repeatedNameGroups,
   ])
   const groupDelays = useGroupsDelays(renderedGroupNames)
+  const groupSpeeds = useGroupsTrafficVersions(renderedGroupNames)
 
   const groupCacheRef = useRef<Map<string, GroupCache> | null>(null)
   const cachedViewRef = useRef(proxyView)
@@ -297,7 +302,8 @@ export const useRenderList = (
         cached.sort === sort &&
         cached.col === col &&
         cached.latencyTimeout === latencyTimeout &&
-        cached.delays === groupDelays.get(group.name)
+        cached.delays === groupDelays.get(group.name) &&
+        cached.speed === groupSpeeds.get(group.name)
       ) {
         return cached.items
       }
@@ -341,6 +347,7 @@ export const useRenderList = (
             ...cached,
             latencyTimeout,
             delays: groupDelays.get(group.name),
+            speed: groupSpeeds.get(group.name),
           })
           return cached.items
         }
@@ -395,6 +402,7 @@ export const useRenderList = (
         col,
         latencyTimeout: latencyTimeout!,
         delays: groupDelays.get(group.name),
+        speed: groupSpeeds.get(group.name),
         occurrences: resolved,
         projected,
         items: ret,
@@ -429,6 +437,7 @@ export const useRenderList = (
     checkMode,
     col,
     groupDelays,
+    groupSpeeds,
     headStates,
     isChainMode,
     latencyTimeout,
