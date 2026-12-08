@@ -64,16 +64,24 @@ export const sortTypesForMode = (
   mode: ProxyCheckMode,
 ): readonly ProxySortType[] => SORT_TYPES_BY_MODE[mode]
 
-/// A stored sort the current mode hides falls back to the default order.
+/// A mode opens with the sort its own batch fills in: Delay mode sorts on delay,
+/// Speed mode on speed, and the composite mode on both.
+export const defaultSortType = (mode: ProxyCheckMode): ProxySortType =>
+  mode === 'delay' ? 1 : mode === 'speed' ? 3 : 4
+
+/// An unset sort, or one the current mode hides, falls back to the mode's default.
 export const effectiveSortType = (
   mode: ProxyCheckMode,
-  sortType: ProxySortType,
-): ProxySortType => (sortTypesForMode(mode).includes(sortType) ? sortType : 0)
+  sortType: ProxySortType | undefined,
+): ProxySortType =>
+  sortType !== undefined && sortTypesForMode(mode).includes(sortType)
+    ? sortType
+    : defaultSortType(mode)
 
 /// The sort the button steps to, wrapping inside the allowed set for the mode.
 export const nextSortType = (
   mode: ProxyCheckMode,
-  sortType: ProxySortType,
+  sortType: ProxySortType | undefined,
 ): ProxySortType => {
   const allowed = sortTypesForMode(mode)
   const position = allowed.indexOf(effectiveSortType(mode, sortType))

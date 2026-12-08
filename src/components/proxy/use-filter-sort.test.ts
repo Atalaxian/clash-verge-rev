@@ -5,6 +5,7 @@ import delayManager from '@/services/delay'
 import trafficManager, { type TrafficUpdate } from '@/services/traffic'
 
 import {
+  defaultSortType,
   effectiveSortType,
   filterSort,
   nextSortType,
@@ -142,15 +143,21 @@ test('ranks measured nodes, then queued nodes ahead of failures', () => {
   ])
 })
 
-test('falls back to the default sort when the mode hides the stored one', () => {
+test('applies the mode default sort and falls back to it when the mode hides one', () => {
   expect(sortTypesForMode('delay')).toEqual([0, 1, 2])
   expect(sortTypesForMode('speed')).toEqual([0, 3, 2])
   expect(sortTypesForMode('delay-speed')).toEqual([0, 1, 2, 3, 4])
-  expect(effectiveSortType('speed', 1)).toBe(0)
-  expect(effectiveSortType('delay', 3)).toBe(0)
+  expect(defaultSortType('delay')).toBe(1)
+  expect(defaultSortType('speed')).toBe(3)
+  expect(defaultSortType('delay-speed')).toBe(4)
+  expect(effectiveSortType('delay', undefined)).toBe(1)
+  expect(effectiveSortType('speed', undefined)).toBe(3)
+  expect(effectiveSortType('delay-speed', undefined)).toBe(4)
+  expect(effectiveSortType('speed', 1)).toBe(3)
+  expect(effectiveSortType('delay', 3)).toBe(1)
   expect(effectiveSortType('delay', 1)).toBe(1)
   expect(nextSortType('delay', 1)).toBe(2)
-  expect(nextSortType('delay', 3)).toBe(1)
+  expect(nextSortType('delay', 3)).toBe(2)
   expect(nextSortType('speed', 0)).toBe(3)
   expect(nextSortType('delay-speed', 4)).toBe(0)
 })

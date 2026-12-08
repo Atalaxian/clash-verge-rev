@@ -8,7 +8,8 @@ import type { ProxySortType } from './use-filter-sort'
 export interface HeadState {
   open?: boolean
   showType: boolean
-  sortType: ProxySortType
+  /// Unset means the group follows the check mode's default sort.
+  sortType?: ProxySortType
   filterText: string
   filterMatchCase?: boolean
   filterMatchWholeWord?: boolean
@@ -27,7 +28,6 @@ const EMPTY_PROFILE: ProfileHeadState = {}
 export const DEFAULT_STATE: HeadState = {
   open: false,
   showType: true,
-  sortType: 0,
   filterText: '',
   filterMatchCase: false,
   filterMatchWholeWord: false,
