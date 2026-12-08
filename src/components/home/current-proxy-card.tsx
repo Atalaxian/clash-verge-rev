@@ -45,6 +45,7 @@ import { useNavigate } from 'react-router'
 
 import { EnhancedCard } from '@/components/home/enhanced-card'
 import { useGroupDelays } from '@/hooks/use-group-delays'
+import { useGroupsTrafficVersions } from '@/hooks/use-groups-traffic'
 import { useProfiles } from '@/hooks/use-profiles'
 import { useProxySelection } from '@/hooks/use-proxy-selection'
 import { useVerge } from '@/hooks/use-verge'
@@ -544,6 +545,7 @@ const ProxyMenuOption = memo(function ProxyMenuOption({
             minWidth: '70px',
             height: '22px',
             flexShrink: 0,
+            ml: 1,
           }}
         />
       )}
@@ -572,6 +574,17 @@ const PersistentProxySelect = ({
       : current
         ? delays.of(current.member)
         : -1
+
+  // A probe of this group settling is the only thing that can change the selected node's
+  // verdict, so its version is what re-reads the answer.
+  const groupSpeeds = useGroupsTrafficVersions([groupName])
+  const speedSettled = groupSpeeds.get(groupName) ?? 0
+  const selectedSpeed = useMemo(() => {
+    // Nothing has been probed in this group yet, so there is no verdict to read; after a
+    // settle the version marks when that cache last changed and the answer is re-read.
+    if (speedSettled === 0 || !selectedName) return null
+    return trafficManager.getTraffic(selectedName)?.probe ?? null
+  }, [selectedName, speedSettled])
 
   const options = useMemo(() => {
     if (typeof delays === 'number') return []
@@ -612,6 +625,15 @@ const PersistentProxySelect = ({
             label={delayManager.formatDelay(selectedDelay)}
             color={convertDelayColor(selectedDelay)}
           />
+          {/* The same throughput verdict the dropdown rows show, for the node in use. */}
+          {selectedSpeed && (
+            <Chip
+              size="small"
+              label={trafficManager.formatTraffic(selectedSpeed)}
+              color={chipColor(trafficManager.formatTrafficColor(selectedSpeed))}
+              sx={{ ml: 1 }}
+            />
+          )}
           {fixedProxyInUsed && (
             <span
               style={{
