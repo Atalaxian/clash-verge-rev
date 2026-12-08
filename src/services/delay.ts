@@ -36,6 +36,10 @@ interface BatchStop {
 
 class DelayManager {
   private cache = new Map<string, DelayUpdate>()
+  /// The last answer per node, whichever group measured it: a Timeout produced by a local
+  /// race is never written into the core's history, so without this the same node reads as
+  /// Timeout in the tested group and as untested everywhere else.
+  private nodeAnswers = new Map<string, DelayUpdate>()
   private urlMap = new Map<string, string>()
 
   private listenerMap = new Map<string, (update: DelayUpdate) => void>()
@@ -234,6 +238,7 @@ class DelayManager {
     }
 
     this.cache.set(key, update)
+    this.nodeAnswers.set(name, update)
 
     if ((this.activeBatches.get(group) ?? 0) > 0) {
       this.batchObserver?.(name, delay)
@@ -271,12 +276,15 @@ class DelayManager {
     // from: falling back to the core's history here would refill a field the run cleared.
     if (update) return update.delay
 
-    if (details?.history && details.history.length > 0) {
-      // The core writes 0 for a test it did not complete; nothing was measured, so the
-      // node is untested rather than errored, and it sorts with the untested queue.
-      return details.history[details.history.length - 1].delay || -1
+    const shared = this.nodeAnswers.get(name)
+    const last = details?.history?.[details.history.length - 1]
+    // Whichever answer is newer stands: the core writes its own tests into the history, so
+    // a history record after our run restates what this session's ping no longer reflects.
+    if (last) {
+      const recordedAt = Date.parse(last.time)
+      if (!shared || shared.updatedAt <= recordedAt) return last.delay || -1
     }
-    return -1
+    return shared ? shared.delay : -1
   }
 
   async unifiedDelayCheck(
@@ -299,6 +307,7 @@ class DelayManager {
     names.forEach((name) => {
       const key = hashKey(name, group)
       this.cache.set(key, cleared)
+      this.nodeAnswers.delete(name)
 
       const queue = this.pendingItemUpdates.get(key)
       if (queue) {
