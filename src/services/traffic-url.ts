@@ -1,9 +1,10 @@
 /// The reference a throughput probe downloads. One value for the whole app: results belong
 /// to the node, so every group and both modes measure against the same reference. An empty
-/// value means the default reference.
+/// value means the default reference. The probes measure only Cachefly test files
+/// (10/50/100 MB); any other address falls back to the 10 MB one.
 const STORAGE_KEY = 'proxy-traffic-url'
 
-export const DEFAULT_TRAFFIC_URL = 'https://www.youtube.com/watch?v=L_tqK4eqelA'
+export const DEFAULT_TRAFFIC_URL = 'http://cachefly.cachefly.net/10mb.test'
 
 type Listener = () => void
 

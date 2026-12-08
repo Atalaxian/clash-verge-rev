@@ -13,16 +13,33 @@ use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-/// The reference is the user's own check: 100 MB of a video inside 10 seconds.
+/// A probe runs for at most ten seconds: it stops at whichever comes first, the whole
+/// reference file or the window.
 const WINDOW: Duration = Duration::from_secs(10);
+/// Bound on any accepted reference file, so a truncated transfer cannot run on forever.
 const MAX_BYTES: u64 = 100 * 1000 * 1000;
-/// Enough of a sample to grade the rate; healthy nodes stop here instead of spending the
-/// whole window and the download quota on every node of a group.
-const MIN_SAMPLE: u64 = 4 * 1000 * 1000;
-/// Stream URLs appear early in the watch page; scanning further buys nothing.
-const PAGE_SCAN_BYTES: usize = 512 * 1024;
+/// Only these Cachefly test files are probed; any other address is ignored.
+const CACHEFLY_HOST: &str = "cachefly.cachefly.net";
+const TARGET_FILES: [&str; 3] = ["10mb.test", "50mb.test", "100mb.test"];
+const DEFAULT_TARGET: &str = "http://cachefly.cachefly.net/10mb.test";
 const USER_AGENT: &str =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
+
+/// Maps the configured address onto a Cachefly test file, defaulting to the 10 MB one.
+fn target_url(url: &str) -> std::string::String {
+    let trimmed = url.trim();
+    let authority = trimmed
+        .strip_prefix("http://")
+        .or_else(|| trimmed.strip_prefix("https://"))
+        .unwrap_or("");
+    let (host, path) = authority.split_once('/').unwrap_or((authority, ""));
+
+    if host.eq_ignore_ascii_case(CACHEFLY_HOST) && TARGET_FILES.contains(&path) {
+        format!("http://{host}/{path}")
+    } else {
+        DEFAULT_TARGET.to_string()
+    }
+}
 
 /// Probes serialize: each one temporarily owns the core's routing.
 static PROBING: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(|| tokio::sync::Mutex::new(()));
@@ -241,9 +258,10 @@ pub async fn test_traffic(
     let _guard = PROBING.lock().await;
     ABORTED.store(false, Ordering::SeqCst);
 
-    let direct_route = direct_reaches_reference(url.as_str()).await;
+    let target = target_url(url.as_str());
+    let direct_route = direct_reaches_reference(target.as_str()).await;
     let routing = Routing::pin(group.as_str(), node.as_str()).await?;
-    let probe = measure(url.as_str()).await;
+    let probe = measure(target.as_str()).await;
     routing.restore().await;
 
     if ABORTED.load(Ordering::SeqCst) {
@@ -269,73 +287,43 @@ async fn measure(url: &str) -> Result<TrafficProbe> {
     let start = Instant::now();
     let mut total: u64 = 0;
     let mut detail: Option<std::string::String> = None;
-    // Repeating a stream request measures sustained throughput; the page alone is one shot.
-    let mut stream: Option<std::string::String> = None;
 
-    loop {
-        if ABORTED.load(Ordering::SeqCst) {
-            break;
+    let response = match client
+        .get(url)
+        .timeout(WINDOW)
+        .header("accept-encoding", "identity")
+        .send()
+        .await
+    {
+        Ok(response) => Some(response),
+        Err(err) => {
+            detail = Some(err.to_string());
+            None
         }
-        let remaining = WINDOW.saturating_sub(start.elapsed());
-        if remaining.is_zero() || total >= MAX_BYTES {
-            break;
-        }
+    };
 
-        let target = stream.as_deref().unwrap_or(url);
-        let response = match client
-            .get(target)
-            .timeout(remaining)
-            .header("accept-encoding", "identity")
-            .send()
-            .await
-        {
-            Ok(response) => response,
-            Err(err) => {
-                detail = Some(err.to_string());
-                break;
-            }
-        };
-
+    if let Some(mut response) = response {
         let status = response.status();
         if status != StatusCode::OK && status != StatusCode::PARTIAL_CONTENT {
             detail = Some(format!("HTTP {status}"));
-            break;
         }
 
-        let mut response = response;
-        let mut page = (stream.is_none()).then(Vec::new);
-        let mut round: u64 = 0;
-        loop {
+        while detail.is_none() {
             match response.chunk().await {
                 Ok(Some(chunk)) => {
-                    round += chunk.len() as u64;
                     total += chunk.len() as u64;
-                    if let Some(page) = page.as_mut()
-                        && page.len() < PAGE_SCAN_BYTES
-                    {
-                        page.extend_from_slice(&chunk);
-                    }
-                    if total >= MIN_SAMPLE || start.elapsed() >= WINDOW || ABORTED.load(Ordering::SeqCst) {
+                    if total >= MAX_BYTES || start.elapsed() >= WINDOW || ABORTED.load(Ordering::SeqCst) {
                         break;
                     }
                 }
+                // The file ended: the sample is the whole reference.
                 Ok(None) => break,
-                Err(err) => {
-                    detail = Some(err.to_string());
-                    break;
-                }
+                Err(err) => detail = Some(err.to_string()),
             }
         }
 
-        if round == 0 && detail.is_none() {
+        if total == 0 && detail.is_none() {
             detail = Some(format!("HTTP {status} without body"));
-            break;
-        }
-        if let Some(body) = page {
-            stream = stream_url(&body);
-        }
-        if total >= MIN_SAMPLE || start.elapsed() >= WINDOW || detail.is_some() {
-            break;
         }
     }
 
@@ -367,24 +355,4 @@ async fn measure(url: &str) -> Result<TrafficProbe> {
 /// Two-decimal rounding for the numbers a reader recomputes from the sample.
 fn hundredths(value: f64) -> f64 {
     (value * 100.0).round() / 100.0
-}
-
-/// Picks a stream URL out of the watch page so the probe can keep pulling data.
-fn stream_url(body: &[u8]) -> Option<std::string::String> {
-    let text = String::from_utf8_lossy(body);
-    let marker = "googlevideo.com/videoplayback";
-    let at = text.find(marker)?;
-    let scheme = "https://";
-    let start = text[..at].rfind(scheme)?;
-    // The scheme and the host must sit inside the same string literal.
-    if text[start + scheme.len()..at].contains(['"', '\'']) {
-        return None;
-    }
-
-    let raw = &text[start..start + text[start..].find(['"', '\'']).unwrap_or(text.len() - start)];
-    if raw.ends_with('\\') {
-        return None;
-    }
-    let url = raw.replace("\\u0026", "&").replace("\\u003d", "=");
-    (url.len() > scheme.len() + marker.len()).then_some(url.into())
 }
