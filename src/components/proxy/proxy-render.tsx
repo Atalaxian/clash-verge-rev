@@ -16,10 +16,17 @@ import {
 import { memo, useId, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { useCheckMode } from '@/hooks/use-check-mode'
+import { useGroupsDelays } from '@/hooks/use-group-delays'
 import { useIconCache } from '@/hooks/use-icon-cache'
 import { useVerge } from '@/hooks/use-verge'
+import {
+  useClashConfigData,
+  useProxiesData,
+} from '@/providers/app-data-context'
 import { useThemeMode } from '@/services/states'
-import type { ResolvedProxyMember } from '@/types/proxy-view'
+import trafficManager from '@/services/traffic'
+import { resolveMember, type ResolvedProxyMember } from '@/types/proxy-view'
 
 import { ProxyGroupHeaderBlock } from './proxy-group-header-block'
 import { ProxyGroupTools } from './proxy-group-tools'
@@ -66,6 +73,34 @@ const ProxyGroupHeader = (props: RenderProps) => {
     cacheKey: group.name.replaceAll(' ', ''),
     enabled: enable_group_icon,
   })
+
+  const { proxyView } = useProxiesData()
+  const { clashConfig } = useClashConfigData()
+  const [checkMode] = useCheckMode()
+  const delays = useGroupsDelays([group.name])
+  const inRuleMode = (clashConfig?.mode ?? 'rule').toLowerCase() === 'rule'
+
+  // A Rule profile shows every group at once, so its count names how many members the
+  // current run actually found usable, not just how many the group declares.
+  const aliveCount = useMemo(() => {
+    if (!proxyView || !inRuleMode) return 0
+    const withDelay = checkMode !== 'speed'
+    const withSpeed = checkMode !== 'delay'
+    const snapshot = delays.get(group.name)
+    let alive = 0
+    for (const ref of group.members) {
+      const member = resolveMember(proxyView, ref)
+      if (member.kind === 'unresolved') continue
+      if (withDelay && (snapshot?.of(member) ?? -1) <= 0) continue
+      if (
+        withSpeed &&
+        trafficManager.getTraffic(member.ref.name)?.probe?.verdict !== 'alive'
+      )
+        continue
+      alive += 1
+    }
+    return alive
+  }, [checkMode, delays, group.members, group.name, inRuleMode, proxyView])
 
   const nameBlock = (
     <ProxyGroupHeaderBlock
@@ -151,7 +186,11 @@ const ProxyGroupHeader = (props: RenderProps) => {
       >
         <Chip
           size="small"
-          label={`${group.members.length}`}
+          label={
+            inRuleMode
+              ? `${group.members.length} (${aliveCount})`
+              : `${group.members.length}`
+          }
           sx={{
             mr: toolsOnLeft ? 0 : 1,
             backgroundColor: (theme) => alpha(theme.palette.primary.main, 0.1),
