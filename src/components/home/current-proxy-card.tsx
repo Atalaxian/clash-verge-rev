@@ -55,8 +55,10 @@ import {
   useProxiesData,
   useRulesData,
 } from '@/providers/app-data-context'
+import type { TrafficProbe } from '@/services/bindings'
 import checkProgress from '@/services/check-progress'
 import delayManager from '@/services/delay'
+import trafficManager from '@/services/traffic'
 import {
   findCurrentGroupMember,
   getRecord,
@@ -153,26 +155,21 @@ const resolveChain = (view: ProxyViewV1, entry: ProxyGroupView) => {
   return levels
 }
 
-function convertDelayColor(
-  delayValue: number,
-): 'success' | 'warning' | 'error' | 'primary' | 'default' {
-  const colorStr = delayManager.formatDelayColor(delayValue)
-  if (!colorStr) return 'default'
+/// A Chip takes a palette family, not a theme path like `warning.main`.
+type ChipColor = 'success' | 'warning' | 'error' | 'primary' | 'default'
 
-  const mainColor = colorStr.split('.')[0]
+function chipColor(colorStr: string | undefined): ChipColor {
+  const family = colorStr?.split('.')[0]
+  return family === 'success' ||
+    family === 'warning' ||
+    family === 'error' ||
+    family === 'primary'
+    ? family
+    : 'default'
+}
 
-  switch (mainColor) {
-    case 'success':
-      return 'success'
-    case 'warning':
-      return 'warning'
-    case 'error':
-      return 'error'
-    case 'primary':
-      return 'primary'
-    default:
-      return 'default'
-  }
+function convertDelayColor(delayValue: number): ChipColor {
+  return chipColor(delayManager.formatDelayColor(delayValue))
 }
 
 function getSignalIcon(
@@ -479,6 +476,7 @@ const ProxyMenuOption = memo(function ProxyMenuOption({
   isFixed,
   fixedProxyInUsed,
   delay,
+  speed,
   onChange,
 }: {
   option: ProxyOption
@@ -486,6 +484,7 @@ const ProxyMenuOption = memo(function ProxyMenuOption({
   isFixed: boolean
   fixedProxyInUsed: boolean
   delay: number
+  speed: TrafficProbe | null
   onChange: (proxyName: string) => void
 }) {
   return (
@@ -530,6 +529,19 @@ const ProxyMenuOption = memo(function ProxyMenuOption({
           color={convertDelayColor(delay)}
           sx={{
             minWidth: '60px',
+            height: '22px',
+            flexShrink: 0,
+          }}
+        />
+      )}
+      {/* A throughput verdict exists only once a speed run probed this node. */}
+      {!option.disabled && speed && (
+        <Chip
+          size="small"
+          label={trafficManager.formatTraffic(speed)}
+          color={chipColor(trafficManager.formatTrafficColor(speed))}
+          sx={{
+            minWidth: '70px',
             height: '22px',
             flexShrink: 0,
           }}
@@ -621,6 +633,9 @@ const PersistentProxySelect = ({
           const delay = option.disabled
             ? -1
             : delayManager.getDelayFix(option.member, groupName)
+          const speed = option.disabled
+            ? null
+            : (trafficManager.getTraffic(option.name)?.probe ?? null)
 
           return (
             <ProxyMenuOption
@@ -630,6 +645,7 @@ const PersistentProxySelect = ({
               isFixed={isFixed}
               fixedProxyInUsed={fixedProxyInUsed}
               delay={delay}
+              speed={speed}
               onChange={handleChange}
             />
           )
