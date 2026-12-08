@@ -2,6 +2,8 @@ import {
   AccessTimeRounded,
   BalanceRounded,
   CompareArrowsRounded,
+  DownloadForOfflineRounded,
+  DownloadRounded,
   MyLocationRounded,
   PlayArrowRounded,
   SearchOffRounded,
@@ -12,8 +14,6 @@ import {
   StopRounded,
   TimerRounded,
   TrendingUpRounded,
-  TvOffRounded,
-  TvRounded,
   VisibilityRounded,
   VisibilityOffRounded,
   WifiTetheringRounded,
@@ -223,7 +223,11 @@ export const ProxyHead = ({
             setTrafficUrlEditing(!trafficUrlEditing)
           }}
         >
-          {trafficUrlEditing ? <TvOffRounded /> : <TvRounded />}
+          {trafficUrlEditing ? (
+            <DownloadForOfflineRounded />
+          ) : (
+            <DownloadRounded />
+          )}
         </IconButton>
       )}
 

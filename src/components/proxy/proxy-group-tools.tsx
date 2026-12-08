@@ -1,6 +1,8 @@
 import AccessTimeRounded from '@mui/icons-material/AccessTimeRounded'
 import BalanceRounded from '@mui/icons-material/BalanceRounded'
 import CompareArrowsRounded from '@mui/icons-material/CompareArrowsRounded'
+import DownloadForOfflineRounded from '@mui/icons-material/DownloadForOfflineRounded'
+import DownloadRounded from '@mui/icons-material/DownloadRounded'
 import MyLocationRounded from '@mui/icons-material/MyLocationRounded'
 import PlayArrowRounded from '@mui/icons-material/PlayArrowRounded'
 import SearchOffRounded from '@mui/icons-material/SearchOffRounded'
@@ -11,8 +13,6 @@ import SpeedRounded from '@mui/icons-material/SpeedRounded'
 import StopRounded from '@mui/icons-material/StopRounded'
 import TimerRounded from '@mui/icons-material/TimerRounded'
 import TrendingUpRounded from '@mui/icons-material/TrendingUpRounded'
-import TvOffRounded from '@mui/icons-material/TvOffRounded'
-import TvRounded from '@mui/icons-material/TvRounded'
 import VisibilityOffRounded from '@mui/icons-material/VisibilityOffRounded'
 import VisibilityRounded from '@mui/icons-material/VisibilityRounded'
 import WifiTetheringOffRounded from '@mui/icons-material/WifiTetheringOffRounded'
@@ -328,9 +328,9 @@ export const ProxyGroupTools = memo(function ProxyGroupTools(props: Props) {
           }}
         >
           {trafficUrlEditing ? (
-            <TvOffRounded fontSize="inherit" />
+            <DownloadForOfflineRounded fontSize="inherit" />
           ) : (
-            <TvRounded fontSize="inherit" />
+            <DownloadRounded fontSize="inherit" />
           )}
         </IconButton>
       )}
