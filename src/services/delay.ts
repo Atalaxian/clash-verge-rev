@@ -527,8 +527,6 @@ class DelayManager {
         return 'Timeout'
       case 'error':
         return 'Error'
-      case 'poor':
-        return 'Poor'
       case 'measured':
         return `${delay}`
     }
@@ -542,8 +540,6 @@ class DelayManager {
       case 'timeout':
       case 'error':
         return 'error.main'
-      case 'poor':
-        return 'warning.main'
       case 'measured':
         // Colour and signal bars intentionally use different grading thresholds.
         if (delay >= DELAY_STRONG_MS) return 'warning.main'

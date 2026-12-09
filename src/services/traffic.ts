@@ -1,6 +1,6 @@
 import { debugLog } from '@/utils/debug'
 import {
-  POOR_SPEED_MBPS,
+  BLOCKED_SPEED_MBPS,
   SPEED_MODERATE_MBPS,
   SPEED_STRONG_MBPS,
 } from '@/utils/proxy-quality'
@@ -238,13 +238,12 @@ class TrafficManager {
   }
 
   formatTraffic(probe: TrafficProbe) {
-    if (probe.verdict === 'blocked') return 'Blocked'
-    if ((probe.mbps ?? 0) <= POOR_SPEED_MBPS) return 'Poor'
+    if (isBlocked(probe)) return 'Blocked'
     return `${(probe.mbps ?? 0).toFixed(2)} Mb/s`
   }
 
   formatTrafficColor(probe: TrafficProbe) {
-    if (probe.verdict === 'blocked') return 'error.main'
+    if (isBlocked(probe)) return 'error.main'
     if ((probe.mbps ?? 0) <= SPEED_STRONG_MBPS) return 'warning.main'
     if ((probe.mbps ?? 0) <= SPEED_MODERATE_MBPS) return 'primary.main'
     return 'success.main'
@@ -255,17 +254,23 @@ class TrafficManager {
 export const UNTESTED_SPEED = -2
 export const BLOCKED_SPEED = -1
 
+/// A rate at which nothing usable arrived is the same failure as a connection that answered
+/// nothing, so both read as Blocked and rank together.
+const isBlocked = (probe: TrafficProbe) =>
+  probe.verdict === 'blocked' || (probe.mbps ?? 0) <= BLOCKED_SPEED_MBPS
+
 /// Sorting value, higher is better: measured throughput, then a blocked node, then untested.
 export function speedSortValue(probe: TrafficProbe | null | undefined): number {
   if (!probe) return UNTESTED_SPEED
-  if (probe.verdict === 'blocked') return BLOCKED_SPEED
+  if (isBlocked(probe)) return BLOCKED_SPEED
   return probe.mbps ?? 0
 }
 
 /// `directRouteNotice` is the route caveat shown when the reference also answers without the
 /// core: the numbers then belong to that route as much as to the node.
-/// The rate is what arrived divided by the time it took: the probe stops at the sample cap
-/// or at the window, so a printed number is that sample, not a fixed download.
+/// The rate is what arrived divided by the time it took: the probe stops at the end of the
+/// reference file or at the ten second window, so a printed number is that part, not a
+/// fixed download.
 export function trafficTooltip(
   update: TrafficUpdate | undefined,
   formula: (values: { mbps: string; mb: string; sec: string }) => string,
