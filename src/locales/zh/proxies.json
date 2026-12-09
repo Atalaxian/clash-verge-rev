@@ -47,7 +47,7 @@
       "trafficCheckUrl": "Speed check URL",
       "trafficDirect": "The reference also answers without this client (another tunnel or system proxy, or it is not blocked here), so this rate is not the node's own",
       "trafficFormula": "{{mb}} MB in {{sec}} s = {{mbps}} Mb/s",
-      "trafficSample": "The probe stops at 4 MB or after 10 s",
+      "trafficSample": "The probe downloads the check file (10 MB by default, 50 MB or 100 MB if configured) and stops at its end or after 10 s",
       "showBasic": "隐藏节点细节",
       "showDetail": "展示节点细节",
       "filter": "过滤节点"
