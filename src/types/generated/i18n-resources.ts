@@ -660,6 +660,9 @@ export interface TranslationResources {
           sortSpeed: string
           trafficCheckUrl: string
           trafficDirect: string
+          trafficErrorBody: string
+          trafficErrorConnect: string
+          trafficErrorTimeout: string
           trafficFormula: string
           trafficSample: string
         }

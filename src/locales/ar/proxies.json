@@ -48,6 +48,9 @@
       "trafficDirect": "The reference also answers without this client (another tunnel or system proxy, or it is not blocked here), so this rate is not the node's own",
       "trafficFormula": "{{mb}} MB in {{sec}} s = {{mbps}} Mb/s",
       "trafficSample": "The probe downloads the check file (10 MB by default, 50 MB or 100 MB if configured) and stops at its end or after 10 s",
+      "trafficErrorBody": "The download broke before the file finished, so the rate is a partial one, not the node capacity",
+      "trafficErrorTimeout": "The 10 s window closed before the file finished",
+      "trafficErrorConnect": "The reference file could not be reached through this node",
       "showBasic": "إعدادات الوكيل الأساسية",
       "showDetail": "تفاصيل الوكيل",
       "filter": "تصفية"

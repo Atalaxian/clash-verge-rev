@@ -1,3 +1,5 @@
+import i18n from 'i18next'
+
 import { debugLog } from '@/utils/debug'
 import {
   BLOCKED_SPEED_MBPS,
@@ -266,6 +268,22 @@ export function speedSortValue(probe: TrafficProbe | null | undefined): number {
   return probe.mbps ?? 0
 }
 
+/// The backend reports the HTTP client's own failure text, which reads like a library
+/// internal. Each kind gets a sentence saying what it costs the measurement; the raw line
+/// stays underneath for diagnosis.
+const detailNotice = (detail: string): string | null => {
+  if (/error decoding response body|connection closed/i.test(detail)) {
+    return i18n.t(($) => $.proxies.page.tooltips.trafficErrorBody)
+  }
+  if (/timed out/i.test(detail)) {
+    return i18n.t(($) => $.proxies.page.tooltips.trafficErrorTimeout)
+  }
+  if (/connection refused|failed to connect|dns|proxy/i.test(detail)) {
+    return i18n.t(($) => $.proxies.page.tooltips.trafficErrorConnect)
+  }
+  return null
+}
+
 /// `directRouteNotice` is the route caveat shown when the reference also answers without the
 /// core: the numbers then belong to that route as much as to the node.
 /// The rate is what arrived divided by the time it took: the probe stops at the end of the
@@ -288,7 +306,11 @@ export function trafficTooltip(
     }),
     sampleNotice,
   ]
-  if (probe.detail) lines.push(probe.detail)
+  if (probe.detail) {
+    const notice = detailNotice(probe.detail)
+    if (notice) lines.push(notice)
+    lines.push(probe.detail)
+  }
   if (probe.direct_route) lines.push(directRouteNotice)
 
   return lines.join('\n')
