@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useReducer } from 'react'
 
+import { useVerge } from '@/hooks/use-verge'
 import checkProgress from '@/services/check-progress'
+import delayManager from '@/services/delay'
 import trafficManager, { type TrafficUpdate } from '@/services/traffic'
 import type { ResolvedProxyMember } from '@/types/proxy-view'
+import { classifyDelay } from '@/utils/delay'
 
 const identity = (
   previous: TrafficUpdate,
@@ -38,10 +41,20 @@ export function useProxyTrafficState(
     return unsubscribe
   }, [enabled, name, unresolved])
 
+  const { verge } = useVerge()
+  const timeout = verge?.default_latency_timeout || 10000
+
   const checkTraffic = useCallback(() => {
     if (!enabled || unresolved || checkProgress.isRunning()) return
+    // A node whose ping failed has nothing to measure: the probe would only restate the
+    // failure as a Blocked rate. An untested node is still worth probing.
+    const state = classifyDelay(
+      delayManager.getDelayFix(member, groupName),
+      timeout,
+    )
+    if (state === 'timeout' || state === 'error') return
     void trafficManager.checkTraffic(name, groupName)
-  }, [enabled, groupName, name, unresolved])
+  }, [enabled, groupName, member, name, timeout, unresolved])
 
   return { trafficState, checkTraffic }
 }

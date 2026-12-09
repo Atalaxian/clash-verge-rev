@@ -34,6 +34,7 @@ import {
   type ResolvedProxyMember,
 } from '@/types/proxy-view'
 import { debugLog } from '@/utils/debug'
+import { classifyDelay } from '@/utils/delay'
 import { isPresetProxyName } from '@/utils/proxy-presets'
 
 import type { ProxyChainItem } from './proxy-chain-model'
@@ -213,14 +214,17 @@ function useProxyRenderState(
         }
 
         // The probe owns the core routing, so it runs after the pings settle,
-        // and only over nodes the ping answered inside its timeout: a Timeout node cannot
-        // carry traffic. A late answer still carries it, however the field grades it.
+        // and only over nodes the ping read as usable: a node that failed the ping, whether
+        // it answered nothing or answered late, has nothing to measure.
         if (withTraffic && !checkProgress.isCancelled()) {
           const reachable = withDelay
-            ? probeNames.filter((name) => {
-                const delay = delayManager.getDelay(name, groupName)
-                return delay > 0 && delay < timeout
-              })
+            ? probeNames.filter(
+                (name) =>
+                  classifyDelay(
+                    delayManager.getDelay(name, groupName),
+                    timeout,
+                  ) === 'measured',
+              )
             : probeNames
           checkProgress.startTraffic(reachable)
           await trafficManager.checkListTraffic(
