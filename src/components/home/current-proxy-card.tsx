@@ -462,6 +462,20 @@ const PersistentSelect = ({
 /// The card cycles delay and name orders only; the throughput order lives on the Proxies page.
 type CardSortType = 0 | 1 | 2
 
+// The verdict pair is shown on the widget, on the dropdown trigger and on every row; one
+// sizing keeps the selected node's chips identical to the row they came from.
+const delayChipSx = {
+  minWidth: '60px',
+  height: '22px',
+  flexShrink: 0,
+} as const
+const speedChipSx = {
+  minWidth: '70px',
+  height: '22px',
+  flexShrink: 0,
+  ml: 1,
+} as const
+
 interface PersistentProxySelectProps
   extends Omit<PersistentSelectProps, 'displayValue' | 'renderOptions'> {
   view: ProxyViewV1
@@ -528,11 +542,7 @@ const ProxyMenuOption = memo(function ProxyMenuOption({
           size="small"
           label={delayManager.formatDelay(delay)}
           color={convertDelayColor(delay)}
-          sx={{
-            minWidth: '60px',
-            height: '22px',
-            flexShrink: 0,
-          }}
+          sx={delayChipSx}
         />
       )}
       {/* A throughput verdict exists only once a speed run probed this node. */}
@@ -541,12 +551,7 @@ const ProxyMenuOption = memo(function ProxyMenuOption({
           size="small"
           label={trafficManager.formatTraffic(speed)}
           color={chipColor(trafficManager.formatTrafficColor(speed))}
-          sx={{
-            minWidth: '70px',
-            height: '22px',
-            flexShrink: 0,
-            ml: 1,
-          }}
+          sx={speedChipSx}
         />
       )}
     </MenuItem>
@@ -619,11 +624,14 @@ const PersistentProxySelect = ({
             alignItems: 'center',
           }}
         >
-          <Typography noWrap>{selectedName}</Typography>
+          <Typography noWrap sx={{ minWidth: 0, flex: 1 }}>
+            {selectedName}
+          </Typography>
           <Chip
             size="small"
             label={delayManager.formatDelay(selectedDelay)}
             color={convertDelayColor(selectedDelay)}
+            sx={delayChipSx}
           />
           {/* The same throughput verdict the dropdown rows show, for the node in use. */}
           {selectedSpeed && (
@@ -631,7 +639,7 @@ const PersistentProxySelect = ({
               size="small"
               label={trafficManager.formatTraffic(selectedSpeed)}
               color={chipColor(trafficManager.formatTrafficColor(selectedSpeed))}
-              sx={{ ml: 1 }}
+              sx={speedChipSx}
             />
           )}
           {fixedProxyInUsed && (
@@ -897,6 +905,15 @@ export const CurrentProxyCard = () => {
     currentMember,
     false,
   ) as number
+
+  // The widget shows the node's throughput verdict too, and a settle of this group's run is
+  // the only thing that can change it.
+  const leafSpeeds = useGroupsTrafficVersions([leafGroupName])
+  const leafSpeedSettled = leafSpeeds.get(leafGroupName) ?? 0
+  const currentSpeed = useMemo(() => {
+    if (leafSpeedSettled === 0 || !selectedProxyName) return null
+    return trafficManager.getTraffic(selectedProxyName)?.probe ?? null
+  }, [leafSpeedSettled, selectedProxyName])
 
   const signalInfo =
     currentProxy && selectedGroupName
@@ -1184,7 +1201,16 @@ export const CurrentProxyCard = () => {
                 size="small"
                 label={delayManager.formatDelay(currentDelay)}
                 color={convertDelayColor(currentDelay)}
-                sx={{ flexShrink: 0, ml: 1 }}
+                sx={{ ...delayChipSx, ml: 1 }}
+              />
+            )}
+            {/* The widget reads the same verdict the dropdown shows for this node. */}
+            {currentProxy && !isDirectMode && currentSpeed && (
+              <Chip
+                size="small"
+                label={trafficManager.formatTraffic(currentSpeed)}
+                color={chipColor(trafficManager.formatTrafficColor(currentSpeed))}
+                sx={speedChipSx}
               />
             )}
           </Box>
