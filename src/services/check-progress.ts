@@ -2,7 +2,7 @@ import { classifyDelay } from '@/utils/delay'
 
 import type { TrafficProbe } from './bindings'
 import delayManager from './delay'
-import trafficManager from './traffic'
+import trafficManager, { isBlocked } from './traffic'
 
 export type CheckPhase = 'delay' | 'traffic'
 
@@ -123,12 +123,12 @@ class CheckProgressTracker {
     if (!this.probeNames.has(name) || this.probeCounted.has(name)) return
 
     this.probeCounted.add(name)
+    const blocked = isBlocked(probe)
     this.progress = {
       ...progress,
       trafficDone: progress.trafficDone + 1,
-      trafficAlive: progress.trafficAlive + (probe.verdict === 'alive' ? 1 : 0),
-      trafficBlocked:
-        progress.trafficBlocked + (probe.verdict === 'blocked' ? 1 : 0),
+      trafficAlive: progress.trafficAlive + (blocked ? 0 : 1),
+      trafficBlocked: progress.trafficBlocked + (blocked ? 1 : 0),
     }
     this.notify()
   }

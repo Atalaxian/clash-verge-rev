@@ -350,7 +350,6 @@ export const translationKeys = [
   'proxies.page.tooltips.sortCombo',
   'proxies.page.tooltips.delayCheckUrl',
   'proxies.page.tooltips.trafficCheckUrl',
-  'proxies.page.tooltips.trafficDirect',
   'proxies.page.tooltips.trafficFormula',
   'proxies.page.tooltips.trafficSample',
   'proxies.page.tooltips.trafficErrorBody',

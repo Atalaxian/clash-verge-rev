@@ -216,7 +216,6 @@ export const ProxyItemMini = (props: Props) => {
                     (values) =>
                       t('proxies.page.tooltips.trafficFormula', values),
                     t('proxies.page.tooltips.trafficSample'),
-                    t('proxies.page.tooltips.trafficDirect'),
                   )
                 : undefined
             }

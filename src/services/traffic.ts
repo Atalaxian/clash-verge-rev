@@ -258,7 +258,7 @@ export const BLOCKED_SPEED = -1
 
 /// A rate at which nothing usable arrived is the same failure as a connection that answered
 /// nothing, so both read as Blocked and rank together.
-const isBlocked = (probe: TrafficProbe) =>
+export const isBlocked = (probe: TrafficProbe) =>
   probe.verdict === 'blocked' || (probe.mbps ?? 0) <= BLOCKED_SPEED_MBPS
 
 /// Sorting value, higher is better: measured throughput, then a blocked node, then untested.
@@ -284,8 +284,6 @@ const detailNotice = (detail: string): string | null => {
   return null
 }
 
-/// `directRouteNotice` is the route caveat shown when the reference also answers without the
-/// core: the numbers then belong to that route as much as to the node.
 /// The rate is what arrived divided by the time it took: the probe stops at the end of the
 /// reference file or at the ten second window, so a printed number is that part, not a
 /// fixed download.
@@ -293,7 +291,6 @@ export function trafficTooltip(
   update: TrafficUpdate | undefined,
   formula: (values: { mbps: string; mb: string; sec: string }) => string,
   sampleNotice: string,
-  directRouteNotice: string,
 ) {
   const probe = update?.probe
   if (!probe) return ''
@@ -311,7 +308,6 @@ export function trafficTooltip(
     if (notice) lines.push(notice)
     lines.push(probe.detail)
   }
-  if (probe.direct_route) lines.push(directRouteNotice)
 
   return lines.join('\n')
 }
