@@ -269,8 +269,8 @@ export function speedSortValue(probe: TrafficProbe | null | undefined): number {
 }
 
 /// The backend reports the HTTP client's own failure text, which reads like a library
-/// internal. Each kind gets a sentence saying what it costs the measurement; the raw line
-/// stays underneath for diagnosis.
+/// internal and says nothing about the node. A kind this sentence can name replaces that
+/// text; an unknown detail is shown as it is, because it is all the answer we get.
 const detailNotice = (detail: string): string | null => {
   if (/error decoding response body|connection closed/i.test(detail)) {
     return i18n.t(($) => $.proxies.page.tooltips.trafficErrorBody)
@@ -305,8 +305,7 @@ export function trafficTooltip(
   ]
   if (probe.detail) {
     const notice = detailNotice(probe.detail)
-    if (notice) lines.push(notice)
-    lines.push(probe.detail)
+    lines.push(notice ?? probe.detail)
   }
 
   return lines.join('\n')

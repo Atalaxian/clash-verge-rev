@@ -43,6 +43,9 @@ class DelayManager {
   private urlMap = new Map<string, string>()
 
   private listenerMap = new Map<string, (update: DelayUpdate) => void>()
+  /// Which rendered rows watch a node, across every group: a settled answer has to reach
+  /// the rows of the other groups too, because the node answers once.
+  private nodeListenerKeys = new Map<string, Set<string>>()
 
   private groupListenerMap = new Map<string, Set<() => void>>()
   // Consumers compare snapshot identity; replace it only when the group settles.
@@ -142,6 +145,17 @@ class DelayManager {
     this.scheduleGroupFlush()
   }
 
+  /// A settled measurement also settles the other visible groups, whose sorts read the same
+  /// nodes. While any batch runs they are left alone: their lists would re-sort per node.
+  private queueCrossGroupNotifications(group: string) {
+    for (const count of this.activeBatches.values()) {
+      if (count > 0) return
+    }
+    this.groupListenerMap.forEach((_, other) => {
+      if (other !== group) this.queueGroupNotification(other)
+    })
+  }
+
   /** Cached set snapshot for `useSyncExternalStore` identity comparisons. */
   groupsDelays(groupKey: string): ReadonlyMap<string, DelaySnapshot> {
     const cached = this.groupSetSnapshots.get(groupKey)
@@ -200,11 +214,18 @@ class DelayManager {
   ) {
     const key = hashKey(name, group)
     this.listenerMap.set(key, listener)
+    const keys = this.nodeListenerKeys.get(name) ?? new Set()
+    keys.add(key)
+    this.nodeListenerKeys.set(name, keys)
   }
 
   removeListener(name: string, group: string) {
     const key = hashKey(name, group)
     this.listenerMap.delete(key)
+    const keys = this.nodeListenerKeys.get(name)
+    if (!keys) return
+    keys.delete(key)
+    if (keys.size === 0) this.nodeListenerKeys.delete(name)
   }
 
   /** Multiple views may subscribe independently; notifications occur only after settle. */
@@ -240,6 +261,24 @@ class DelayManager {
     this.cache.set(key, update)
     this.nodeAnswers.set(name, update)
 
+    // The same answer stands in the groups that render this node but did not measure it:
+    // their rows and sorts would otherwise keep an older reading of the same node.
+    const watched = this.nodeListenerKeys.get(name)
+    if (watched) {
+      for (const otherKey of watched) {
+        if (otherKey === key) continue
+        const previous = this.cache.get(otherKey)
+        if (previous && previous.updatedAt >= update.updatedAt) continue
+        this.cache.set(otherKey, update)
+        const queued = this.pendingItemUpdates.get(otherKey)
+        if (queued) {
+          queued.push(update)
+        } else {
+          this.pendingItemUpdates.set(otherKey, [update])
+        }
+      }
+    }
+
     if ((this.activeBatches.get(group) ?? 0) > 0) {
       this.batchObserver?.(name, delay)
     }
@@ -262,6 +301,16 @@ class DelayManager {
     return this.cache.get(key)
   }
 
+  /// The reading that stands for this node here: the group's own answer, unless another
+  /// group measured the same node more recently.
+  getAnswer(name: string, group: string): DelayUpdate | undefined {
+    const own = this.getDelayUpdate(name, group)
+    const shared = this.nodeAnswers.get(name)
+    if (!own) return shared
+    if (!shared || shared.updatedAt <= own.updatedAt) return own
+    return shared
+  }
+
   getDelay(name: string, group: string) {
     const update = this.getDelayUpdate(name, group)
     return update ? update.delay : -1
@@ -271,20 +320,18 @@ class DelayManager {
     if (member.kind === 'unresolved') return -1
     const details = memberDetails(member)
     const name = member.ref.name
-    const update = this.getDelayUpdate(name, group)
-    // A cached entry is this session's own answer, including the empty one a run starts
-    // from: falling back to the core's history here would refill a field the run cleared.
-    if (update) return update.delay
-
-    const shared = this.nodeAnswers.get(name)
+    const answer = this.getAnswer(name, group)
     const last = details?.history?.[details.history.length - 1]
     // Whichever answer is newer stands: the core writes its own tests into the history, so
     // a history record after our run restates what this session's ping no longer reflects.
-    if (last) {
-      const recordedAt = Date.parse(last.time)
-      if (!shared || shared.updatedAt <= recordedAt) return last.delay || -1
+    // An answer includes the empty one a run starts from, so a cleared field stays cleared.
+    if (answer) {
+      const recordedAt = last ? Date.parse(last.time) : 0
+      if (!last || !Number.isFinite(recordedAt) || answer.updatedAt > recordedAt)
+        return answer.delay
+      return last.delay || -1
     }
-    return shared ? shared.delay : -1
+    return last ? last.delay || -1 : -1
   }
 
   async unifiedDelayCheck(
@@ -338,6 +385,7 @@ class DelayManager {
     this.setDelay(member.ref.name, group, -2)
     const update = await this.measureDelay(member, group, timeout)
     this.queueGroupNotification(group)
+    this.queueCrossGroupNotifications(group)
     return update
   }
 
@@ -509,6 +557,7 @@ class DelayManager {
       } else {
         this.activeBatches.delete(group)
         this.queueGroupNotification(group)
+        this.queueCrossGroupNotifications(group)
       }
     }
     const totalTime = Date.now() - startTime

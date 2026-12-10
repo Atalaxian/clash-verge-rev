@@ -53,7 +53,7 @@ export function useProxyDelayState(
       setDelayState(INITIAL_DELAY)
       return
     }
-    const cachedUpdate = delayManager.getDelayUpdate(name, groupName)
+    const cachedUpdate = delayManager.getAnswer(name, groupName)
     if (cachedUpdate) {
       setDelayState(cachedUpdate)
       return
