@@ -155,6 +155,12 @@ class TrafficManager {
     return this.cache.get(name)
   }
 
+  /// True while a probe streams its sample. The backend runs probes one at a time, so a
+  /// press here would only queue behind the measurement it is not part of.
+  isMeasuring() {
+    return [...this.cache.values()].some((update) => !update.probe)
+  }
+
   async checkTraffic(name: string, group: string): Promise<TrafficUpdate> {
     debugLog(`[TrafficManager] 开始吞吐探测，代理: ${name}, 组: ${group}`)
     const generation = this.generation

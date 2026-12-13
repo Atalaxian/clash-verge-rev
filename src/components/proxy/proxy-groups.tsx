@@ -581,6 +581,9 @@ function NormalProxyGroups(props: { mode: string }) {
     (group: ProxyGroupView, member: ResolvedProxyMember) => {
       if (!['Selector', 'URLTest', 'Fallback'].includes(group.type)) return
       if (!isInteractableMember(member)) return
+      // A run pins the group it probes, so re-selecting a node mid-run repoints the
+      // download in flight at another node and voids the measurement.
+      if (checkProgress.isRunning()) return
 
       if (group.name === globalGroupName) {
         pendingRevealRef.current =

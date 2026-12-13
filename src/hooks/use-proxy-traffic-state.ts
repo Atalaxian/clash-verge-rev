@@ -45,7 +45,15 @@ export function useProxyTrafficState(
   const timeout = verge?.default_latency_timeout || 10000
 
   const checkTraffic = useCallback(() => {
-    if (!enabled || unresolved || checkProgress.isRunning()) return
+    // One probe at a time: a press while another sample streams would queue behind it in
+    // the backend and cut nothing short, so it is a no-op rather than a waiting field.
+    if (
+      !enabled ||
+      unresolved ||
+      checkProgress.isRunning() ||
+      trafficManager.isMeasuring()
+    )
+      return
     // A node whose ping failed has nothing to measure: the probe would only restate the
     // failure as a Blocked rate. An untested node is still worth probing.
     const state = classifyDelay(

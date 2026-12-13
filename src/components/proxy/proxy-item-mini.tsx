@@ -1,4 +1,3 @@
-import { CheckCircleOutlineRounded } from '@mui/icons-material'
 import { alpha, Box, ListItemButton, styled, Typography } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 
@@ -174,7 +173,7 @@ export const ProxyItemMini = (props: Props) => {
         }}
       >
         {/* Delay and speed stack in the card's right column, in mode order, so the pair
-            reads top-to-bottom before the selection mark. */}
+            reads top-to-bottom. The selection shows as the card's own surface and border. */}
         {!unresolved && withDelay && (
           <CheckField
             value={
@@ -222,16 +221,6 @@ export const ProxyItemMini = (props: Props) => {
             onCheck={checkTraffic}
           />
         )}
-        {!unresolved &&
-          type !== 'Direct' &&
-          delayValue !== -2 &&
-          delayValue < 0 &&
-          selected && (
-            // 展示已选择的 icon
-            <CheckCircleOutlineRounded
-              sx={{ fontSize: 16, mr: 0.5, display: 'block' }}
-            />
-          )}
       </Box>
       {!unresolved && group.fixed && group.fixed === name && (
         // 展示 fixed 状态
