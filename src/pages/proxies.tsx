@@ -1,7 +1,7 @@
 import { LanOutlined, LanRounded, WarningRounded } from '@mui/icons-material'
 import { Box, Button, ButtonGroup, Typography } from '@mui/material'
 import { useLockFn } from 'ahooks'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { BaseDialog, BasePage, TooltipIcon } from '@/components/base'
@@ -12,6 +12,7 @@ import {
 } from '@/components/proxy/proxy-chain-model'
 import { ProxyCheckStatus } from '@/components/proxy/proxy-check-status'
 import { ProxyGroups } from '@/components/proxy/proxy-groups'
+import { useIsCheckRunning } from '@/hooks/use-check-progress'
 import {
   useAppRefreshers,
   useClashConfigData,
@@ -54,6 +55,13 @@ const ProxyPage = () => {
 
   const normalizedMode = clashConfig?.mode?.toLowerCase()
   const curMode = isMode(normalizedMode) ? normalizedMode : undefined
+  const runActive = useIsCheckRunning()
+  // A speed probe routes through global mode while it streams its sample, and that
+  // temporary mode reaches this page through the config refreshes. Keep the tab and the
+  // list on the mode the user chose for the whole run.
+  const modeBeforeRunRef = useRef<Mode>('rule')
+  if (!runActive) modeBeforeRunRef.current = curMode ?? 'rule'
+  const shownMode = runActive ? modeBeforeRunRef.current : (curMode ?? 'rule')
   const chainWarning = t('proxies.page.chain.warning')
 
   const onChangeMode = useLockFn(async (mode: Mode) => {
@@ -174,7 +182,7 @@ const ProxyPage = () => {
             {MODES.map((mode) => (
               <Button
                 key={mode}
-                variant={mode === curMode ? 'contained' : 'outlined'}
+                variant={mode === shownMode ? 'contained' : 'outlined'}
                 onClick={() => onChangeMode(mode)}
                 sx={{ textTransform: 'capitalize' }}
               >
@@ -202,7 +210,7 @@ const ProxyPage = () => {
       }
     >
       <ProxyGroups
-        mode={curMode ?? 'rule'}
+        mode={shownMode}
         isChainMode={isChainMode}
         chainConfigItems={chainConfigItems}
         onExitChainMode={onExitChainMode}
