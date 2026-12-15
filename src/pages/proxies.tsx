@@ -178,7 +178,9 @@ const ProxyPage = () => {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <ProviderButton />
 
-          <ButtonGroup size="small">
+          {/* A run owns the routing and the list built from it, so switching the mode
+              mid-run would rebuild the rows and desync the checks in flight. */}
+          <ButtonGroup size="small" disabled={runActive}>
             {MODES.map((mode) => (
               <Button
                 key={mode}
