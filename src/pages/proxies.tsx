@@ -3,6 +3,7 @@ import { Box, Button, ButtonGroup, Typography } from '@mui/material'
 import { useLockFn } from 'ahooks'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { BaseConfig } from 'tauri-plugin-mihomo-api'
 
 import { BaseDialog, BasePage, TooltipIcon } from '@/components/base'
 import { ProviderButton } from '@/components/proxy/provider-button'
@@ -13,6 +14,7 @@ import {
 import { ProxyCheckStatus } from '@/components/proxy/proxy-check-status'
 import { ProxyGroups } from '@/components/proxy/proxy-groups'
 import { useIsCheckRunning } from '@/hooks/use-check-progress'
+import { useClashMode, useRuntimeConfig } from '@/hooks/use-clash'
 import {
   useAppRefreshers,
   useClashConfigData,
@@ -24,13 +26,18 @@ import {
 } from '@/services/cmds'
 import { mutate } from '@/services/mutate'
 import { showNotice } from '@/services/notice-service'
+import { setCacheData } from '@/services/query-client'
 import { debugLog } from '@/utils/debug'
 
 const MODES = ['rule', 'global', 'direct'] as const
 type Mode = (typeof MODES)[number]
 const MODE_SET = new Set<string>(MODES)
-const isMode = (value: unknown): value is Mode =>
-  typeof value === 'string' && MODE_SET.has(value)
+const asMode = (value: unknown): Mode | undefined => {
+  const normalized = value?.toString().toLowerCase()
+  return normalized && MODE_SET.has(normalized)
+    ? (normalized as Mode)
+    : undefined
+}
 
 const ProxyPage = () => {
   const { t } = useTranslation()
@@ -53,15 +60,26 @@ const ProxyPage = () => {
   const { clashConfig } = useClashConfigData()
   const { refreshClashConfig } = useAppRefreshers()
 
-  const normalizedMode = clashConfig?.mode?.toLowerCase()
-  const curMode = isMode(normalizedMode) ? normalizedMode : undefined
+  const controllerMode = asMode(clashConfig?.mode)
+  // The controller answers with the live mode; the saved config and the runtime file answer
+  // when it has nothing to say. Reading only the controller made a page that mounts without
+  // it fall back to the default tab and overwrite the mode the user chose.
+  const needModeFallback = controllerMode === undefined
+  const { data: savedMode } = useClashMode(needModeFallback)
+  const { data: runtimeConfig } = useRuntimeConfig(needModeFallback)
+  const curMode =
+    controllerMode ?? asMode(savedMode) ?? asMode(runtimeConfig?.mode)
   const runActive = useIsCheckRunning()
   // A speed probe routes through global mode while it streams its sample, and that
   // temporary mode reaches this page through the config refreshes. Keep the tab and the
   // list on the mode the user chose for the whole run.
-  const modeBeforeRunRef = useRef<Mode>('rule')
+  const modeBeforeRunRef = useRef<Mode | null>(null)
   if (!runActive) modeBeforeRunRef.current = curMode ?? 'rule'
-  const shownMode = runActive ? modeBeforeRunRef.current : (curMode ?? 'rule')
+  // A page mounting mid-run has no earlier mode to hold, so it shows what the config says.
+  const shownMode =
+    runActive && modeBeforeRunRef.current
+      ? modeBeforeRunRef.current
+      : (curMode ?? 'rule')
   const chainWarning = t('proxies.page.chain.warning')
 
   const onChangeMode = useLockFn(async (mode: Mode) => {
@@ -71,6 +89,11 @@ const ProxyPage = () => {
         id: 'patch-clash-mode',
         errorNotice: false,
       })
+      // Write through the live cache so the tab never flashes the previous mode while the
+      // reads catch up.
+      await setCacheData<BaseConfig>(['getClashConfig'], (old) =>
+        old ? { ...old, mode } : old,
+      )
       await refreshClashConfig()
     } catch (error) {
       showNotice.error(error)
@@ -146,10 +169,12 @@ const ProxyPage = () => {
   }, [isChainMode])
 
   useEffect(() => {
-    if (normalizedMode && !isMode(normalizedMode)) {
+    // Only a mode the core actually reports as unusable gets coerced; a missing read is
+    // answered by the saved mode below, not rewritten.
+    if (clashConfig?.mode && !asMode(clashConfig.mode)) {
       onChangeMode('rule').catch(() => {})
     }
-  }, [normalizedMode, onChangeMode])
+  }, [clashConfig?.mode, onChangeMode])
 
   return (
     <BasePage
